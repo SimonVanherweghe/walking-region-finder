@@ -41,9 +41,9 @@ n=np.load('out/net.npy');per=100/np.maximum(area,20)
 F['pathkm']=(n[:,0]*per/100,'u16',.01);F['pathloops']=(n[:,1]*per,'u16',.1);F['markkm']=(n[:,2]*per/100,'u16',.01);F['markloops']=(n[:,3]*per,'u16',.1);F['nodeloops']=(n[:,5]*per,'u16',.1)
 # places
 p=np.load('out/places.npz');
-for k,nm in((1,'hotels'),(2,'camps'),(3,'food')):
+for k,nm in((0,'hotels'),(1,'stays'),(2,'camps'),(3,'food')):
     v=np.zeros(N)
-    u,c=np.unique(p['c'][p['k']==k],return_counts=True)
+    u,c=np.unique(p['c'][p['real'] if k==0 else p['k']==k],return_counts=True)
     for a,b in zip(u,c):
         if int(a) in pos:v[pos[int(a)]]=b
     F[nm]=(v,'u16',1)

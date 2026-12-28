@@ -28,7 +28,7 @@ a1=np.maximum(near(area,nb1),10);O=np.load('out/net7.npy')
 for k,nm in enumerate(('pathloops','markloops','nodeloops')):F.append((nm,O[:,k]/a1*100,'<u2',.1))
 # hotels and restaurants within 9 km: a circle as large as an average region, so the slider means the same
 Q=np.load('out/near7.npy')
-for k,nm in enumerate(('hotels','food')):F.append((nm,Q[:,k],'<u2',1))
+for k,nm in enumerate(('hotels','stays','food')):F.append((nm,Q[:,k],'<u2',1))
 # population: Kontur's 400 m hexagons
 pop=np.zeros(N);cur=sqlite3.connect('dl/k8').execute('select h3,population from population')
 while r:=cur.fetchmany(1_000_000):

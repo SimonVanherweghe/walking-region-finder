@@ -93,11 +93,11 @@ export function minutesTo(s: Spot, k: number): number {
 }
 
 /** Real value of one layer for every cell of the tiles. `region` holds the values per region, `airports` the matching ones. */
-export function fineValues(d: Dataset, tiles: Tile[], id: string, region: Float32Array, airports: Uint8Array): Float32Array {
+export function fineValues(d: Dataset, tiles: Tile[], id: string, region: Float32Array, airports: Uint8Array, column = id): Float32Array {
   const out = new Float32Array(tiles.reduce((n, t) => n + t.cells.length, 0));
   let at = 0;
   for (const tile of tiles) {
-    const a = tile.raw[id], scale = d.meta.fine!.columns.find((c) => c[0] === id)?.[2] ?? 1;
+    const a = tile.raw[column], scale = d.meta.fine!.columns.find((c) => c[0] === column)?.[2] ?? 1;
     for (let row = 0; row < tile.cells.length; row++, at++) {
       if (a) { out[at] = a[row] * scale; continue; }
       const i = tile.regions[Math.floor(row / PER_REGION)];

@@ -1,6 +1,6 @@
 import { cellToCenterChild, cellToLatLng, cellToParent } from 'h3-js';
 import { describe, expect, it } from 'vitest';
-import { CELLS_PER_PLACE, PLACES, mockWorld } from '../test/mockWorld';
+import { CELLS_PER_PLACE, MORE_STAYS, PLACES, mockWorld } from '../test/mockWorld';
 import { PRESETS, byId, combine, hm, matchAirports, toUnit, type Context } from './criteria';
 import { makeDataset } from './data';
 import { fineValues, readTile, regionOf, spotAt } from './fine';
@@ -12,7 +12,7 @@ const w = mockWorld();
 const d = makeDataset(w.cells.buffer, w.meta, w.airports, w.towns, w.geo);
 const keys = Object.keys(PLACES) as (keyof typeof PLACES)[];
 const centre = (k: keyof typeof PLACES) => keys.indexOf(k) * CELLS_PER_PLACE;
-const ctx = (o: Partial<Context> = {}): Context => ({ months: [6], airlines: [], origins: [], minDestinations: 5, ...o });
+const ctx = (o: Partial<Context> = {}): Context => ({ months: [6], airlines: [], origins: [], minDestinations: 5, onlyHotels: true, ...o });
 const pos = Float32Array.from(d.ids.flatMap((id) => { const [y, x] = cellToLatLng(id); return [x, y]; }));
 
 describe('dataset', () => {
@@ -27,6 +27,11 @@ describe('dataset', () => {
     expect(t([6])).toBeCloseTo(20);
     expect(t([0, 6])).toBeCloseTo(14);
   });
+});
+
+it('counts hotels alone, or every place to stay', () => {
+  const n = (onlyHotels: boolean) => byId.hotels.values(d, ctx({ onlyHotels }))[centre('hills')];
+  expect([n(true), n(false)]).toEqual([PLACES.hills.hotels, PLACES.hills.hotels + MORE_STAYS]);
 });
 
 describe('ranking', () => {
@@ -83,6 +88,7 @@ describe('places', () => {
   it('lists exactly what the counts say, for a region and around a small hexagon', () => {
     for (const p of [list(region, false), list(cellToCenterChild(region, 7), true)]) {
       expect(p.filter((x) => x.group === 'hotels')).toHaveLength(PLACES.hills.hotels);
+      expect(p.filter((x) => x.group !== 'food')).toHaveLength(PLACES.hills.hotels + MORE_STAYS);
       expect(p.filter((x) => x.group === 'food')).toHaveLength(PLACES.hills.food);
     }
   });

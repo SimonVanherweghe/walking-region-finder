@@ -1,19 +1,18 @@
 <script lang="ts">
   import { NEAR_KM, type Place, type PlaceGroup } from './places';
-  let { group, places, small }: { group: PlaceGroup; places: Place[]; small: boolean } = $props();
+  let { title: word, groups, places, small }: { title: string; groups: PlaceGroup[]; places: Place[]; small: boolean } = $props();
   const STEP = 8;
   let shown = $state(STEP);
   let q = $state('');
   const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const all = $derived(places.filter((p) => p.group === group));
+  const all = $derived(places.filter((p) => groups.includes(p.group)));
   const hits = $derived(q.trim() ? all.filter((p) => plain(`${p.name} ${p.kind}`).includes(plain(q.trim()))) : all);
-  const word = $derived(group === 'hotels' ? 'Hotels' : 'Restaurants');
   const here = $derived(all.filter((p) => p.here).length);
   const link = (p: Place) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.lat},${p.lng}`)}`;
 </script>
 
 <section aria-label={word}>
-  <h3><i class={group}></i>{word} {small ? `within ${NEAR_KM} km` : 'in this region'}: {all.length.toLocaleString('en-GB')}</h3>
+  <h3><i class={groups[0]}></i>{word} {small ? `within ${NEAR_KM} km` : 'in this region'}: {all.length.toLocaleString('en-GB')}</h3>
   {#if small}<p class="dim">{here ? `${here.toLocaleString('en-GB')} of them inside this hexagon.` : 'None inside this hexagon.'}</p>{/if}
   {#if all.length > STEP}<input type="search" placeholder="Search by name or type" aria-label="Search {word.toLowerCase()}" bind:value={q} oninput={() => (shown = STEP)} />{/if}
   <ul>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cellToLatLng } from 'h3-js';
-  import { CRITERIA, matchUnit, matchAirports, routeMatches, hm, int, type Context, type Settings } from './criteria';
+  import { CRITERIA, labelOf, matchUnit, matchAirports, routeMatches, hm, int, type Context, type Settings } from './criteria';
   import PlaceList from './PlaceList.svelte';
   import { placesAt, type Place } from './places';
   import { onDestroy } from 'svelte';
@@ -45,10 +45,12 @@
   const id = $derived(spot ? spot.tile.cells[spot.row] : d.ids[cell]);
   let places = $state.raw<Place[] | null>(null);
   let failed = $state(false);
+  const listed = $derived(places && (ctx.onlyHotels ? places.filter((p) => p.group !== 'stays') : places));
+  $effect(() => onplaces(listed ?? []));
   $effect(() => {
     const now = id;
-    places = null; failed = false; onplaces([]);
-    if (d.meta.places) placesAt(d, now, !!spot).then((p) => { if (now === id) { places = p; onplaces(p); } }, () => { if (now === id) failed = true; });
+    places = null; failed = false;
+    if (d.meta.places) placesAt(d, now, !!spot).then((p) => { if (now === id) places = p; }, () => { if (now === id) failed = true; });
   });
   onDestroy(() => onplaces([]));
   const at = $derived(`11/${ll[0].toFixed(4)}/${ll[1].toFixed(4)}`);
@@ -72,7 +74,7 @@
       {@const v = values[c.id]}
       {@const m = matchUnit(units[c.id], settings[c.id].lo, settings[c.id].hi)}
       <li class:off={!settings[c.id].on}>
-        <span>{c.label}{spot && c.near ? ` ${c.near}` : ''}</span><span class="num">{Number.isNaN(v) ? 'none in 4 h' : c.format(v)}</span>
+        <span>{labelOf(c, ctx)}{spot && c.near ? ` ${c.near}` : ''}</span><span class="num">{Number.isNaN(v) ? 'none in 4 h' : c.format(v)}</span>
         {#if settings[c.id].on}<i style:background={rampColor(m)} style:color={rampInk(m)} class="num">{Math.round(m * 100)}</i>{:else}<i class="none">off</i>{/if}
       </li>
     {/each}
@@ -103,8 +105,8 @@
   {/each}
 
   {#if d.meta.places}
-    {#if places}
-      {#key id}<PlaceList group="hotels" {places} small={!!spot} /><PlaceList group="food" {places} small={!!spot} />{/key}
+    {#if listed}
+      {#key id}<PlaceList title={ctx.onlyHotels ? 'Hotels' : 'Places to stay'} groups={['hotels', 'stays']} places={listed} small={!!spot} /><PlaceList title="Restaurants" groups={['food']} places={listed} small={!!spot} />{/key}
     {:else}<p class="dim places" role="status">{failed ? 'The hotels and restaurants could not be loaded.' : 'Loading hotels and restaurants'}</p>{/if}
   {/if}
 

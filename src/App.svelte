@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { loadData, type Dataset } from './data';
-  import { CRITERIA, PRESETS, byId, toUnit, fromUnit, combine, matchAirports, matchUnit, type Context, type Group, type Settings } from './criteria';
+  import { CRITERIA, PRESETS, byId, toUnit, fromUnit, combine, matchAirports, matchUnit, labelOf, stayColumn, type Context, type Group, type Settings } from './criteria';
   import { neighbours, topRegions } from './regions';
   import { rampColor, rampCss } from './ramp';
   import type { RegionMap } from './map';
@@ -25,13 +25,13 @@
       const months = (s.ctx.months as unknown[]).filter((m): m is number => Number.isInteger(m) && (m as number) >= 0 && (m as number) < 12);
       if (!months.length) return null;
       const names = (x: unknown) => (Array.isArray(x) ? x as string[] : []);
-      return { settings: base, ctx: { months, airlines: names(s.ctx.airlines), origins: names(s.ctx.origins), minDestinations: s.ctx.minDestinations === 1 ? 1 : 5 } };
+      return { settings: base, ctx: { months, airlines: names(s.ctx.airlines), origins: names(s.ctx.origins), minDestinations: s.ctx.minDestinations === 1 ? 1 : 5, onlyHotels: s.ctx.onlyHotels !== false } };
     } catch { return null; }
   }
   const start = saved();
 
   let settings = $state<Settings>(start?.settings ?? structuredClone(PRESETS[0].settings));
-  let ctx = $state<Context>({ months: start?.ctx.months ?? [...PRESETS[0].months], airlines: [], origins: [], minDestinations: start?.ctx.minDestinations ?? 5 });
+  let ctx = $state<Context>({ months: start?.ctx.months ?? [...PRESETS[0].months], airlines: [], origins: [], minDestinations: start?.ctx.minDestinations ?? 5, onlyHotels: start?.ctx.onlyHotels ?? true });
   let d = $state.raw<Dataset | null>(null);
   let progress = $state(0);
   let error = $state('');
@@ -73,11 +73,12 @@
   // Real values per layer; each group only recomputes when its own inputs change.
   const fixed = $derived(d && Object.fromEntries(CRITERIA.filter((c) => !c.needs).map((c) => [c.id, c.values(d!, untrack(() => ctx))])));
   const weather = $derived.by(() => { const c = { ...ctx, months: [...ctx.months] }; return d && Object.fromEntries(CRITERIA.filter((x) => x.needs === 'months').map((x) => [x.id, x.values(d!, c)])); });
+  const sleep = $derived.by(() => { const c = { ...ctx, onlyHotels: ctx.onlyHotels }; return d && { hotels: byId.hotels.values(d, c) }; });
   const flights = $derived.by(() => { const c = { ...ctx, airlines: [...ctx.airlines], origins: [...ctx.origins] }; return d && { drive: byId.drive.values(d, c) }; });
-  const values = $derived(d ? ({ ...fixed, ...weather, ...flights } as Record<string, Float32Array>) : null);
+  const values = $derived(d ? ({ ...fixed, ...weather, ...sleep, ...flights } as Record<string, Float32Array>) : null);
   const unitsOf = (v: Record<string, Float32Array> | null) => v && Object.fromEntries(Object.entries(v).map(([k, a]) => [k, a.map((x) => (Number.isNaN(x) ? NaN : toUnit(byId[k], x)))]));
-  const uFixed = $derived(unitsOf(fixed)), uWeather = $derived(unitsOf(weather)), uFlights = $derived(unitsOf(flights));
-  const units = $derived(uFixed && ({ ...uFixed, ...uWeather, ...uFlights } as Record<string, Float32Array>));
+  const uFixed = $derived(unitsOf(fixed)), uWeather = $derived(unitsOf(weather)), uFlights = $derived(unitsOf(flights)), uSleep = $derived(unitsOf(sleep));
+  const units = $derived(uFixed && ({ ...uFixed, ...uWeather, ...uSleep, ...uFlights } as Record<string, Float32Array>));
   const hists = $derived(units && Object.fromEntries(Object.entries(units).map(([k, a]) => {
     const h = new Array(36).fill(0);
     for (const x of a) if (!Number.isNaN(x)) h[Math.min(35, Math.floor(x * 36))]++;
@@ -91,11 +92,12 @@
     if (!d || !units) return null;
     return combine(d.count, onIds.map((k) => ({ units: units[k], s: { ...settings[k] } })));
   });
+  const column = (id: string) => (id === 'hotels' ? stayColumn(ctx) : id);
   const airportsOk = $derived(d && matchAirports(d, { ...ctx, airlines: [...ctx.airlines], origins: [...ctx.origins] }));
   // The same again for the small hexagons in view.
   const fineUnits = $derived.by(() => {
     if (!d || !values || !airportsOk || !tiles.length) return null;
-    return unitsOf(Object.fromEntries(onIds.map((k) => [k, fineValues(d!, tiles, k, values[k], airportsOk)])));
+    return unitsOf(Object.fromEntries(onIds.map((k) => [k, fineValues(d!, tiles, k, values[k], airportsOk, column(k))])));
   });
   const fineShown = $derived.by(() => {
     if (!fineUnits) return null;
@@ -110,7 +112,7 @@
       const { tile, row } = t.spot, r = Math.floor(row / PER_REGION);
       const own: Tile = { ...tile, regions: [t.i], minutes: [tile.minutes[r]], cells: tile.cells.slice(r * PER_REGION, (r + 1) * PER_REGION),
         raw: Object.fromEntries(Object.entries(tile.raw).map(([k, a]) => [k, a.subarray(r * PER_REGION, (r + 1) * PER_REGION)])) as Tile['raw'] };
-      return [c.id, fineValues(d!, [own], c.id, values![c.id], airportsOk!).slice(row % PER_REGION, (row % PER_REGION) + 1)];
+      return [c.id, fineValues(d!, [own], c.id, values![c.id], airportsOk!, column(c.id)).slice(row % PER_REGION, (row % PER_REGION) + 1)];
     });
     const v = Object.fromEntries(one), u = unitsOf(v)!;
     const score = combine(1, onIds.map((k) => ({ units: u[k], s: { ...settings[k] } })))[0];
@@ -202,13 +204,14 @@
           <div class="layer" class:on={s.on}>
             <label class="switch" title={c.help}>
               <input id="on-{c.id}" type="checkbox" role="switch" bind:checked={s.on} /><span class="knob"></span>
-              <span class="name">{c.label}</span>
+              <span class="name">{labelOf(c, ctx)}</span>
             </label>
             {#if s.on}
               <span class="range num">{rangeText(c.id)}</span>
               <div class="body">
                 <p class="help">{c.help}</p>
-                <RangeSlider id="r-{c.id}" label={c.label} bind:lo={s.lo} bind:hi={s.hi} hist={hists?.[c.id] ?? []} format={(x) => c.format(fromUnit(c, x))} />
+                <RangeSlider id="r-{c.id}" label={labelOf(c, ctx)} bind:lo={s.lo} bind:hi={s.hi} hist={hists?.[c.id] ?? []} format={(x) => c.format(fromUnit(c, x))} />
+                {#if c.id === 'hotels'}<label class="check"><input id="only-hotels" type="checkbox" bind:checked={ctx.onlyHotels} /> Only hotels, no B&Bs, guest houses or holiday homes</label>{/if}
                 {#if c.id === 'drive' && d}
                   <div class="flights">
                     <PickMany id="airlines" label="Only with these airlines" placeholder="Any airline" options={airlineOpts} bind:selected={ctx.airlines} />
@@ -237,7 +240,7 @@
         <li><b>Weather</b>: ERA5 reanalysis, 1990 to 2019 averages on a 28 km grid, corrected for altitude. Valleys and coasts can differ, and rain days run somewhat higher than station counts.</li>
         <li><b>Walking network</b>: OpenStreetMap route relations (Dec 2026) on Overture Maps paths. It shows what volunteers have mapped, so thinly mapped countries score too low.</li>
         <li><b>Towns</b>: Kontur population (2023) and GeoNames.</li>
-        <li><b>Hotels and restaurants</b>: Overture Places (Dec 2026), with doubles, bakeries, ice cream shops and misfiled businesses taken out. Some mistakes remain.</li>
+        <li><b>Hotels and restaurants</b>: Overture Places (Dec 2026), with doubles, bakeries, ice cream shops and misfiled businesses taken out. What counts as a hotel is judged by name and category. Some mistakes remain.</li>
         <li><b>Flights</b>: OurAirports and Jonty’s airline-route-data. Many routes are seasonal, so check before booking.</li>
         <li><b>Drive times</b>: shortest path over the Overture road network at typical speeds, ferries included.</li>
       </ul>
@@ -257,13 +260,13 @@
           {#each solo ? [solo] : onIds as k (k)}
             {@const m = matchUnit(tip.units[k], settings[k].lo, settings[k].hi)}
             {@const v = tip.values[k]}
-            <li><i style:background={rampColor(m)}></i><em>{byId[k].label}{hover.spot && byId[k].near ? ` ${byId[k].near}` : ''}</em><span class="num">{Number.isNaN(v) ? 'none in 4 h' : byId[k].format(v)}</span></li>
+            <li><i style:background={rampColor(m)}></i><em>{labelOf(byId[k], ctx)}{hover.spot && byId[k].near ? ` ${byId[k].near}` : ''}</em><span class="num">{Number.isNaN(v) ? 'none in 4 h' : byId[k].format(v)}</span></li>
           {/each}
         </ul>
       </div>
     {/if}
     <div class="legend">
-      <p>{solo ? `${byId[solo].label} only` : onIds.length ? `${onIds.length} ${onIds.length === 1 ? 'layer' : 'layers'} combined` : 'Switch on a layer to start'}</p>
+      <p>{solo ? `${labelOf(byId[solo], ctx)} only` : onIds.length ? `${onIds.length} ${onIds.length === 1 ? 'layer' : 'layers'} combined` : 'Switch on a layer to start'}</p>
       <div class="ramp" style:background={rampCss}></div>
       <div class="ends"><span>Doesn’t suit you</span><span>Suits you</span></div>
       {#if d?.meta.fine}<div class="detail" role="status">{{ off: 'Zoom in for finer detail', loading: 'Loading finer detail', on: 'Fine detail: 5 km² per hexagon', failed: 'Some detail could not be loaded' }[detail]}</div>{/if}
@@ -333,6 +336,7 @@
   .opts select { height: 34px; margin-left: 2px; width: 80px; border: 1px solid var(--dim); border-radius: 4px; background: var(--bg); }
   .check { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; font-size: 14px; cursor: pointer; }
   .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--good); }
+  .body > .check { margin-top: 6px; line-height: 1.25; }
   .flights .check { white-space: normal; }
   .flights { display: grid; gap: 8px; margin: 10px 0; padding: 12px; background: var(--soft); border-radius: 4px; }
   .about { padding: 14px 16px 28px; font-size: 14px; }

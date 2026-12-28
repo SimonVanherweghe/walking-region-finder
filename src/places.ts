@@ -6,7 +6,7 @@ import { unzip } from './fine';
 
 /** Around a small hexagon we count within this distance: a circle about as large as a region. */
 export const NEAR_KM = 9;
-export type PlaceGroup = 'hotels' | 'food';
+export type PlaceGroup = 'hotels' | 'stays' | 'food';
 export interface Place { name: string; kind: string; group: PlaceGroup; lat: number; lng: number; km: number; here: boolean }
 /** Columns; x and y in 1/10,000 degree, k points to meta.places.kinds. */
 export interface PlaceFile { n: string[]; k: number[]; x: number[]; y: number[] }

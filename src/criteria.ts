@@ -18,7 +18,7 @@ export interface Criterion {
   /** Real value for every cell. NaN means "unknown / not reachable". */
   values(d: Dataset, ctx: Context): Float32Array;
   /** Which part of the context the values depend on, for caching. */
-  needs?: 'months' | 'airports';
+  needs?: 'months' | 'airports' | 'stays';
 }
 
 export interface Context {
@@ -26,6 +26,8 @@ export interface Context {
   months: number[];
   airlines: number[];
   origins: number[];
+  /** Count hotels only, or also B&Bs, guest houses, holiday homes and hostels. */
+  onlyHotels: boolean;
   /** Ignore airports with fewer destinations than this. */
   minDestinations: number;
 }
@@ -62,10 +64,13 @@ export const CRITERIA: Criterion[] = [
   { id: 'nodeloops', group: 'Walking network', label: 'Numbered-node loops', help: 'Loops on node networks such as the Belgian and Dutch “wandelknooppunten”, per 100 km².', min: 0, max: 200, curve: 'log', format: (v) => sig(v), values: col('nodeloops') },
   { id: 'popden', group: 'Towns', label: 'People per km²', help: 'How busy or empty the region itself is.', min: 0, max: 5000, curve: 'log', format: (v) => sig(v), values: col('popden') },
   { id: 'bigtown', group: 'Towns', label: 'Biggest town within 25 km', help: 'Population of the largest town or city within 25 km of the region’s centre.', min: 0, max: 3_000_000, curve: 'log', format: (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1000 ? `${int(v / 1000)}k` : int(v)), values: col('bigtown') },
-  { id: 'hotels', group: 'Stay and eat', label: 'Hotels', help: 'Hotels, guest houses, B&Bs, hostels and some holiday homes in the region. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 500, curve: 'log', format: int, values: col('hotels') },
+  { id: 'hotels', group: 'Stay and eat', label: 'Hotels', help: 'Places to sleep in the region. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 500, curve: 'log', format: int, values: (d, c) => col(stayColumn(c))(d), needs: 'stays' },
   { id: 'food', group: 'Stay and eat', label: 'Restaurants', help: 'Restaurants, cafés and bars that serve food, in the region. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 2000, curve: 'log', format: int, values: col('food') },
   { id: 'drive', group: 'Getting there', label: 'Drive from the airport', help: 'Drive time from the nearest airport that matches your flight filters. Estimated without traffic.', min: 0, max: 240, curve: 'linear', format: hm, values: driveMinutes, needs: 'airports' },
 ];
+/** The hotel layer has two columns: hotels alone, and every place to stay. */
+export const stayColumn = (c: { onlyHotels: boolean }) => (c.onlyHotels ? 'hotels' : 'stays');
+export const labelOf = (c: Criterion, ctx: { onlyHotels: boolean }) => (c.id === 'hotels' && !ctx.onlyHotels ? 'Places to stay' : c.label);
 export const byId = Object.fromEntries(CRITERIA.map((c) => [c.id, c])) as Record<string, Criterion>;
 
 /** Slider position 0..1 for a value, and back. */
@@ -144,16 +149,16 @@ const base = (): Settings => Object.fromEntries([
   u('temp', 12, 21, 2, false), u('sun', 7, null, 2, false), u('rain', null, 9, 2, false),
   u('markloops', 15, null, 2, false), u('pathloops', 100, null, 2, false), u('nodeloops', 10, null, 2, false),
   u('popden', 5, 100, 1, false), u('bigtown', 5000, 100000, 1, false),
-  u('hotels', 11, null, 2, false), u('food', 17, null, 1, false), u('drive', null, 90, 2, false),
+  u('hotels', 5, null, 2, false), u('food', 17, null, 1, false), u('drive', null, 90, 2, false),
 ]);
 export interface Preset { id: string; label: string; months: number[]; settings: Settings }
 const preset = (id: string, label: string, months: number[], ...on: [string, Setting][]): Preset =>
   ({ id, label, months, settings: { ...base(), ...Object.fromEntries(on) } });
 
 export const PRESETS: Preset[] = [
-  preset('hills', 'Rolling hills', [4, 5, 8], u('top', 350, 1300), u('slope', 4, 12), u('temp', 12, 20), u('sun', 6, null, 1), u('rain', null, 10, 1), u('markloops', 15, null, 3), u('hotels', 11, null), u('drive', null, 90)),
-  preset('alpine', 'High mountains', [6, 7], u('top', 2300, null, 3), u('slope', 17, null), u('rain', null, 13, 1), u('markloops', 8, null, 3), u('hotels', 11, null, 1), u('drive', null, 150)),
-  preset('winter', 'Winter sun', [11, 0, 1], u('temp', 11, 22, 3), u('sun', 5, null), u('rain', null, 8), u('top', 300, null, 1), u('markloops', 2, null), u('hotels', 7, null, 1), u('drive', null, 90)),
+  preset('hills', 'Rolling hills', [4, 5, 8], u('top', 350, 1300), u('slope', 4, 12), u('temp', 12, 20), u('sun', 6, null, 1), u('rain', null, 10, 1), u('markloops', 15, null, 3), u('hotels', 5, null), u('drive', null, 90)),
+  preset('alpine', 'High mountains', [6, 7], u('top', 2300, null, 3), u('slope', 17, null), u('rain', null, 13, 1), u('markloops', 8, null, 3), u('hotels', 5, null, 1), u('drive', null, 150)),
+  preset('winter', 'Winter sun', [11, 0, 1], u('temp', 11, 22, 3), u('sun', 5, null), u('rain', null, 8), u('top', 300, null, 1), u('markloops', 2, null), u('hotels', 3, null, 1), u('drive', null, 90)),
   preset('flat', 'Flat and easy', [3, 4, 5], u('slope', null, 3.5, 3), u('markloops', 20, null, 3), u('rain', null, 10, 1), u('food', 17, null), u('drive', null, 75, 1)),
   preset('quiet', 'Far from the crowds', [5, 6, 7], u('popden', null, 15, 3), u('bigtown', null, 15000), u('pathloops', 40, null), u('top', 500, null), u('temp', 11, 22, 1)),
 ];

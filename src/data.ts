@@ -9,8 +9,8 @@ interface Meta {
   relief: [number, number][];
   /** Columns of the detail files: name, type, scale. */
   fine?: { columns: [string, string, number][] };
-  /** Types of hotels and restaurants in the place files: name and layer. */
-  places?: { kinds: [string, 'hotels' | 'food'][] };
+  /** Types of hotels and restaurants in the place files: name and group (`stays`: B&Bs, holiday homes and such). */
+  places?: { kinds: [string, 'hotels' | 'stays' | 'food'][] };
   released: { overture: string; osm: string };
 }
 

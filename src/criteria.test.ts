@@ -34,7 +34,7 @@ describe('flights', () => {
     airports: { covered: 2, routes: [[[2, 0]], [[2, 1], [3, 0]]] },
     raw: { apoff: Uint32Array.of(0, 2, 2), apidx: Uint16Array.of(0, 1), apmin: Uint8Array.of(30, 80) },
   } as unknown as Dataset;
-  const ctx = (o: Partial<Context>): Context => ({ months: [0], airlines: [], origins: [], minDestinations: 1, ...o });
+  const ctx = (o: Partial<Context>): Context => ({ months: [0], airlines: [], origins: [], minDestinations: 1, onlyHotels: true, ...o });
 
   it('takes the nearest airport without filters', () => expect(driveMinutes(d, ctx({}))[0]).toBe(30));
   it('needs airline and origin on the same route', () => {

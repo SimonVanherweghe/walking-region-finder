@@ -42,3 +42,26 @@ test('the details still open when the list cannot be loaded', async ({ app }) =>
   await expect(app.results).toContainText('The hotels and restaurants could not be loaded.');
   await expect(app.score()).toHaveText('100');
 });
+
+test('only hotels count, until you ask for B&Bs and holiday homes too', async ({ app, page }) => {
+  await app.startWith({ hotels: {} });
+  await app.open();
+  await app.sign('Hochspitz').click();
+  const only = app.controls.getByLabel('Only hotels');
+  await expect(only).toBeChecked();
+  const row = (name: string) => app.results.locator('.rows li', { hasText: name });
+  await expect(row('Hotels')).toContainText('80');
+  await only.uncheck();
+  await expect(app.switch('Places to stay')).toBeChecked();
+  await expect(row('Places to stay')).toContainText('100');
+  const stays = app.results.getByRole('region', { name: 'Places to stay' });
+  await expect(stays.getByRole('heading')).toHaveText('Places to stay in this region: 100');
+  await stays.getByRole('searchbox').fill('bed and');
+  await expect(stays.getByRole('listitem').first()).toContainText('Pension Hochspitz');
+  const { x, y } = await app.mapCentre();
+  await page.mouse.move(x, y);
+  await expect(app.tip).toContainText('Places to stay within 9 km100');
+  await page.reload();
+  await app.ready();
+  await expect(app.controls.getByLabel('Only hotels')).not.toBeChecked();
+});

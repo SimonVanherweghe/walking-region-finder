@@ -47,6 +47,9 @@ Opening a region or hexagon loads the names behind the counts (`public/data/plac
 `pipeline/stays.py` drops listings Overture is less than 60% sure about, bakeries, sweet shops and misfiled businesses, and merges
 doubles: names that match apart from words like "hotel", close together (further apart when the name is rare). Some mistakes remain.
 
+By default only hotels count; a checkbox in the Hotels layer adds B&Bs, guest houses, hostels and holiday homes. A place is a hotel when its name says so
+or it belongs to a known chain, or when Overture files it as a hotel and the name does not suggest something else.
+
 ## Data
 
 | Layer | Source |

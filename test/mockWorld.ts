@@ -20,6 +20,8 @@ export const PLACES: Record<'hills' | 'alpine' | 'winter' | 'flat' | 'quiet', Pl
   flat: { name: 'Vlakwijk', country: 'Netherlands', lat: 52.4, lng: 6, top: 40, slope: 1, relief: 20, temp: 20, sun: 7, rain: 8, markloops: 80, pathloops: 500, nodeloops: 70, popden: 400, bigtown: 150000, hotels: 20, food: 200, drive: [[0, 60]] },
   quiet: { name: 'Stillvik', country: 'Norway', lat: 61.5, lng: 9, top: 1500, slope: 12, relief: 900, temp: 14, sun: 6, rain: 12, markloops: 1, pathloops: 80, nodeloops: 0, popden: 3, bigtown: 4000, hotels: 3, food: 2, drive: [] },
 };
+/** B&Bs and such on top of the hotels of every place. */
+export const MORE_STAYS = 20;
 export const CELLS_PER_PLACE = 7;
 
 // 0-3 have drive times, 4-8 are only places to leave from. ZZS has a single destination.
@@ -57,6 +59,7 @@ export function mockWorld() {
   add('bigtown', 'u32', (p) => p.bigtown);
   add('pop', 'u32', (p) => p.popden * 250);
   for (const k of ['top', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'food'] as const) add(k, 'u16', (p) => p[k]);
+  add('stays', 'u16', (p) => p.hotels + MORE_STAYS);
   add('mean', 'u16', (p) => p.top / 2);
   add('markkm', 'u16', () => 1.25);
   add('pathkm', 'u16', () => 2.5);
@@ -93,14 +96,14 @@ export function mockWorld() {
     else new { u32: Uint32Array, u16: Uint16Array, u8: Uint8Array, i8: Int8Array }[c.type](b, o, c.v.length).set(c.v as number[]);
   }
   // Detail: 49 cells per region. The 7 in the middle are 300 m higher, 0.6 °C cooler and 10 minutes further.
-  const fineCols: [string, 'u32' | 'u16' | 'u8', number][] = [['bigtown', 'u32', 1], ...(['top', 'mean', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'food'] as const).map((n) => [n, 'u16', SCALE[n] ?? 1] as [string, 'u16', number]), ['land', 'u8', 1]];
+  const fineCols: [string, 'u32' | 'u16' | 'u8', number][] = [['bigtown', 'u32', 1], ...(['top', 'mean', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'stays', 'food'] as const).map((n) => [n, 'u16', SCALE[n] ?? 1] as [string, 'u16', number]), ['land', 'u8', 1]];
   const fine: Record<string, Uint8Array> = {};
   for (const tile of new Set(cells.map((c) => cellToParent(c.id, 3)))) {
     const inside = cells.filter((c) => cellToParent(c.id, 3) === tile);
     const parts: Uint8Array[] = fineCols.map(([n, type, s]) => {
       const v = inside.flatMap(({ p }) => Array.from({ length: 49 }, (_, k) => {
         const middle = k < 7;
-        const x = n === 'land' ? 100 : n === 'mean' ? p.top / 2 + (middle ? 100 : 0) : n === 'top' ? p.top + (middle ? 300 : 0) : p[n as 'slope'];
+        const x = n === 'land' ? 100 : n === 'mean' ? p.top / 2 + (middle ? 100 : 0) : n === 'top' ? p.top + (middle ? 300 : 0) : n === 'stays' ? p.hotels + MORE_STAYS : p[n as 'slope'];
         return Math.round(x / s);
       }));
       return new Uint8Array(new { u32: Uint32Array, u16: Uint16Array, u8: Uint8Array }[type](v).buffer);
@@ -116,7 +119,7 @@ export function mockWorld() {
   for (const { id } of cells) placeFiles[cellToParent(id, 4)] ??= { n: [], k: [], x: [], y: [] };
   for (const p of places) {
     const spots = cellToChildren(latLngToCell(p.lat, p.lng, 5), 7).sort().slice(0, 7);
-    for (const [kind, count, word] of [[0, p.hotels, 'Hotel'], [1, p.food, 'Café']] as const) for (let j = 0; j < count; j++) {
+    for (const [kind, count, word] of [[0, p.hotels, 'Hotel'], [2, MORE_STAYS, 'Pension'], [1, p.food, 'Café']] as const) for (let j = 0; j < count; j++) {
       const c = spots[j % 7], f = placeFiles[cellToParent(c, 4)], [y, x] = cellToLatLng(c);
       f.n.push(`${word} ${p.name} ${j + 1}`); f.k.push(kind); f.x.push(Math.round(x * 1e4)); f.y.push(Math.round(y * 1e4));
     }
@@ -124,7 +127,7 @@ export function mockWorld() {
   return {
     fine,
     placeFiles,
-    meta: { places: { kinds: [['Hotel', 'hotels'], ['Restaurant', 'food']] as [string, 'hotels' | 'food'][] },  fine: { columns: fineCols as [string, string, number][] }, count: cells.length, columns, scale, countries, relief: [[-31, 71], [45, 71], [45, 27], [-31, 27]] as [number, number][], released: { overture: 'mock', osm: 'mock' } },
+    meta: { places: { kinds: [['Hotel', 'hotels'], ['Restaurant', 'food'], ['Bed and breakfast', 'stays']] as [string, 'hotels' | 'stays' | 'food'][] },  fine: { columns: fineCols as [string, string, number][] }, count: cells.length, columns, scale, countries, relief: [[-31, 71], [45, 71], [45, 27], [-31, 27]] as [number, number][], released: { overture: 'mock', osm: 'mock' } },
     airports: structuredClone(airports),
     towns: { n: places.map((p) => p.name), c: 'BECHESNLNO', p: places.map((p) => p.bigtown), x: places.map((p) => p.lng), y: places.map((p) => p.lat) },
     geo: { type: 'FeatureCollection' as const, features: [] },
