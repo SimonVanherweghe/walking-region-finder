@@ -20,12 +20,13 @@ void main() {
   color = vec4(texture(u_ramp, vec2((clamp(s, 0.0, 1.0) * 255.0 + 0.5) / 256.0, 0.5)).rgb * a, a);
 }`;
 
+interface Chunk { pos: number[]; index: number[]; corner: number[]; first: number[] }
+
 /**
- * Draws every hexagon in a single WebGL call. Geometry is uploaded once; a new
+ * Draws every hexagon in a single WebGL call. Geometry is uploaded when the cells change; a new
  * score only replaces one small attribute buffer, so sliders repaint instantly.
  */
 export class HeatLayer implements CustomLayerInterface {
-  id = 'heat';
   type = 'custom' as const;
   renderingMode = '2d' as const;
   opacity = (_zoom: number) => 0.8;
@@ -37,48 +38,78 @@ export class HeatLayer implements CustomLayerInterface {
   private valBuf?: WebGLBuffer;
   private tex?: WebGLTexture;
   private dirty = true;
-  private pos: Float32Array;
-  private index: Uint32Array;
+  private grown = true;
+  private posBuf?: WebGLBuffer;
+  private idxBuf?: WebGLBuffer;
+  private pos = new Float32Array();
+  private index = new Uint32Array();
   /** First vertex (the centre) of each cell; its corners follow. */
-  private first: Uint32Array;
+  private first = new Uint32Array(1);
   /** Shared corner id of each vertex, -1 for centres. */
-  private corner: Int32Array;
-  private corners = 0;
-  private values: Float32Array;
+  private corner = new Int32Array();
+  private seen = new Map<number, number>();
+  private values = new Float32Array();
+  private chunks = new Map<string, Chunk>();
+  private shown = '';
 
-  constructor(ids: string[]) {
-    const pos: number[] = [], index: number[] = [], corner: number[] = [];
-    const seen = new Map<string, number>();
-    this.first = new Uint32Array(ids.length + 1);
-    ids.forEach((id, i) => {
-      const base = pos.length / 2;
-      this.first[i] = base;
+  constructor(readonly id = 'heat') {}
+
+  /** Choose the cells to draw, in groups. The shape of a group is computed once. Scores follow the same order. */
+  setCells(groups: { id: string; cells: string[] }[]) {
+    const key = groups.map((g) => g.id).join();
+    if (key === this.shown) return;
+    this.shown = key;
+    const cs = groups.map((g) => {
+      let c = this.chunks.get(g.id);
+      if (!c) this.chunks.set(g.id, (c = this.shape(g.cells)));
+      return c;
+    });
+    const sum = (f: (c: Chunk) => number) => cs.reduce((n, c) => n + f(c), 0);
+    const verts = sum((c) => c.corner.length);
+    this.pos = new Float32Array(verts * 2);
+    this.corner = new Int32Array(verts);
+    this.index = new Uint32Array(sum((c) => c.index.length));
+    this.first = new Uint32Array(sum((c) => c.first.length) + 1);
+    this.values = new Float32Array(verts * 2);
+    let v = 0, k = 0, i = 0;
+    for (const c of cs) {
+      this.pos.set(c.pos, v * 2);
+      this.corner.set(c.corner, v);
+      for (const x of c.index) this.index[k++] = x + v;
+      for (const x of c.first) this.first[i++] = x + v;
+      v += c.corner.length;
+    }
+    this.first[i] = v;
+    this.grown = this.dirty = true;
+    this.map?.triggerRepaint();
+  }
+
+  private shape(cells: string[]): Chunk {
+    const pos: number[] = [], index: number[] = [], corner: number[] = [], first: number[] = [];
+    for (const id of cells) {
+      const base = corner.length;
+      first.push(base);
       const [la, lo] = cellToLatLng(id);
       pos.push(mx(lo), my(la));
       corner.push(-1);
       const ring = cellToBoundary(id);
       ring.forEach(([y, x], k) => {
         pos.push(mx(x), my(y));
-        const key = `${y.toFixed(4)},${x.toFixed(4)}`;
-        let c = seen.get(key);
-        if (c === undefined) seen.set(key, (c = seen.size));
+        const key = Math.round(y * 1e4) * 1e7 + Math.round(x * 1e4);
+        let c = this.seen.get(key);
+        if (c === undefined) this.seen.set(key, (c = this.seen.size));
         corner.push(c);
         index.push(base, base + 1 + k, base + 1 + ((k + 1) % ring.length));
       });
-    });
-    this.first[ids.length] = pos.length / 2;
-    this.pos = new Float32Array(pos);
-    this.index = new Uint32Array(index);
-    this.corner = new Int32Array(corner);
-    this.corners = seen.size;
-    this.values = new Float32Array(pos.length);
+    }
+    return { pos, index, corner, first };
   }
 
   /** Scores 0..1; negative cells are left uncoloured. `smooth` blends between neighbours. */
   setScores(score: Float32Array, smooth: boolean) {
     const { first, corner, values } = this;
     if (smooth) {
-      const sum = new Float32Array(this.corners), n = new Float32Array(this.corners), ok = new Float32Array(this.corners);
+      const sum = new Float32Array(this.seen.size), n = new Float32Array(this.seen.size), ok = new Float32Array(this.seen.size);
       for (let i = 0; i < score.length; i++)
         for (let v = first[i] + 1; v < first[i + 1]; v++) {
           n[corner[v]]++;
@@ -121,17 +152,15 @@ export class HeatLayer implements CustomLayerInterface {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'shader error');
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
-    const attr = (name: string, buf: WebGLBuffer, data: Float32Array, usage: number) => {
+    const attr = (name: string, buf: WebGLBuffer) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, data as Float32Array<ArrayBuffer>, usage);
       const loc = gl.getAttribLocation(prog, name);
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     };
-    attr('a_pos', gl.createBuffer()!, this.pos, gl.STATIC_DRAW);
-    attr('a_val', (this.valBuf = gl.createBuffer()!), this.values, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()!);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.index as Uint32Array<ArrayBuffer>, gl.STATIC_DRAW);
+    attr('a_pos', (this.posBuf = gl.createBuffer()!));
+    attr('a_val', (this.valBuf = gl.createBuffer()!));
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, (this.idxBuf = gl.createBuffer()!));
     gl.bindVertexArray(null);
     this.tex = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0);
@@ -145,12 +174,20 @@ export class HeatLayer implements CustomLayerInterface {
   }
 
   render(_gl: unknown, args: CustomRenderMethodInput) {
+    if (!this.index.length) return;
     const gl = this.gl!, prog = this.prog!;
     gl.useProgram(prog);
     gl.bindVertexArray(this.vao!);
+    if (this.grown) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf!);
+      gl.bufferData(gl.ARRAY_BUFFER, this.pos, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf!);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.index, gl.STATIC_DRAW);
+      this.grown = false;
+    }
     if (this.dirty) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.valBuf!);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.values as Float32Array<ArrayBuffer>);
+      gl.bufferData(gl.ARRAY_BUFFER, this.values, gl.DYNAMIC_DRAW);
       this.dirty = false;
     }
     gl.activeTexture(gl.TEXTURE0);

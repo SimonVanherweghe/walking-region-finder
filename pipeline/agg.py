@@ -1,5 +1,6 @@
 # network metrics per hex: km and independent loops (E - V + C) for all paths and for marked routes
-import pickle,glob,numpy as np,numba as nb,time,sys
+import sys;sys.path.insert(0,'..')
+import pickle,glob,numpy as np,numba as nb,time,finegrid
 from concurrent.futures import ThreadPoolExecutor
 t=time.time()
 FS=sorted(glob.glob('out/seg/*.pkl'))
@@ -43,6 +44,23 @@ def run(order,st,off,H,F,ub,L,N):
     return O
 N=len(g);order=np.argsort(ix,kind='stable');st=np.searchsorted(ix[order],np.arange(N+1))
 O=run(order,st,off,H,F,ub,L,N);np.save('out/net.npy',O);print('done',time.time()-t,O.sum(0),np.percentile(O,[10,50,90,99],axis=0).round())
+# fine cells: loops that close within the cell and its six neighbours, about a 7 km wide circle
+@nb.njit(parallel=True)
+def run7(order,st,off,H,F,ub,nb1):
+    N=len(nb1);O=np.zeros((N,3),'f4')
+    for h in nb.prange(N):
+        n=0
+        for c in nb1[h]:
+            if c>=0:n+=st[c+1]-st[c]
+        if n==0:continue
+        s=np.empty(n,np.int64);n=0
+        for c in nb1[h]:
+            if c>=0:
+                for q in range(st[c],st[c+1]):s[n]=order[q];n+=1
+        O[h,0]=loops(s[((F[s]&1)>0)&~ub[s]],off,H);O[h,1]=loops(s[(F[s]&2)>0],off,H);O[h,2]=loops(s[(F[s]&4)>0],off,H)
+    return O
+G=np.load('out/finegrid.npz');nb1=G['nb1'];ix=finegrid.index(g,c8);order=np.argsort(ix,kind='stable');st=np.searchsorted(ix[order],np.arange(len(nb1)+1))
+O7=run7(order,st,off,H,F,ub,nb1);np.save('out/net7.npy',O7);print('fine done',time.time()-t,O7.mean(0),flush=True)
 import h3.api.numpy_int as h3
 for nme,a,b in[('Durbuy',50.35,5.45),('Eifel',50.6,6.4),('Limburg fietsknoop',51.0,5.5),('Zermatt',46.02,7.75),('Madeira',32.75,-16.95),('Lake District',54.45,-3.1),('Kempten Allgau',47.5,10.3),('Pfalzerwald',49.3,7.8),('Lapland',68,20),('Alentejo',38,-8),('Harz',51.75,10.7),('Tatra',49.25,20)]:
     j=np.searchsorted(g,h3.latlng_to_cell(a,b,5));print(nme,O[j].round())

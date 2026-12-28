@@ -11,11 +11,12 @@ def one(a):
     h=pc.is_in(p,pa.array(LOD)).to_numpy();c=pc.equal(p,'campground').to_numpy();r=pc.is_in(b,pa.array(['restaurant','casual_eatery'])).to_numpy()
     bb=t['bbox'].combine_chunks();x=pc.struct_field(bb,'xmin').to_numpy(zero_copy_only=False);y=pc.struct_field(bb,'ymin').to_numpy(zero_copy_only=False)
     kind=np.where(h,1,np.where(c,2,np.where(r,3,0)));m=ok&(kind>0)
-    return np.array([h3.latlng_to_cell(a,b,5) for a,b in zip(y[m].astype(float),x[m].astype(float))],'u8'),kind[m]
+    ll=list(zip(y[m].astype(float),x[m].astype(float)))
+    return np.array([[h3.latlng_to_cell(a,b,5),h3.latlng_to_cell(a,b,7)] for a,b in ll],'u8').reshape(-1,2),kind[m]
 def many(l):
     with ThreadPoolExecutor(8) as ex:r=list(ex.map(one,l))
     return np.concatenate([a for a,_ in r]),np.concatenate([a for _,a in r])
 if __name__=='__main__':
     t=time.time();I=[(k,g) for k,g,_ in json.load(open('out/idx_place.json'))]
     with ProcessPoolExecutor(2) as ex:r=list(ex.map(many,[I[i:i+64] for i in range(0,len(I),64)]))
-    c=np.concatenate([a for a,_ in r]);k=np.concatenate([a for _,a in r]);np.savez('out/places.npz',c=c,k=k);print('done',np.bincount(k),time.time()-t)
+    c=np.concatenate([a for a,_ in r]);k=np.concatenate([a for _,a in r]);np.savez('out/places.npz',c=c[:,0],c7=c[:,1],k=k);print('done',np.bincount(k),time.time()-t)

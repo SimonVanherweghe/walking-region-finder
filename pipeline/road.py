@@ -1,5 +1,6 @@
 # drive times: Dijkstra from every airport over motorway..tertiary + ferries, up to 4 h
-import pickle,glob,numpy as np,numba as nb,time,json,csv,sys
+import sys;sys.path.insert(0,'..')
+import pickle,glob,numpy as np,numba as nb,time,json,csv,finegrid
 from concurrent.futures import ThreadPoolExecutor
 from scipy.spatial import cKDTree
 import h3.api.numpy_int as h3
@@ -71,15 +72,25 @@ for i in range(len(ids)):
     c=c[:S]
     if len(c):smp[i,:len(c)]=c
     elif d[i]<30:smp[i,0]=bi[j[i]];ex_[i]=d[i]*1.3
+# the same for the fine cells
+G=np.load('out/finegrid.npz');N7=len(G['ids'])
+def sample7(S):
+    c7=np.array([h3.latlng_to_cell(y,x,7) for y,x in zip(ny[bi].astype(float),nx[bi].astype(float))],'u8');jx=finegrid.index(ids,c7)
+    p=rng.permutation(len(bi));p=p[jx[p]>=0];p=p[np.argsort(jx[p],kind='stable')];s0=np.searchsorted(jx[p],np.arange(N7+1))
+    o=np.full((N7,S),-1,'i8')
+    for q in range(S):m=s0[:-1]+q<s0[1:];o[m,q]=bi[p[(s0[:-1]+q)[m]]]
+    d,j=kd.query(xyz(G['lat'],G['lon']),workers=4);e=np.zeros(N7);m=(o[:,0]<0)&(d<30);o[m,0]=bi[j[m]];e[m]=d[m]*1.3
+    return o,e
+smp7,ex7=sample7(3);print('fine cells without road',(ex7>0).mean(),time.time()-t,flush=True)
 print('hexes without road',(smp[:,0]<0).sum(),time.time()-t,flush=True)
 r=json.load(open('dl/routes.json'));BAD=('RU','BY','UA','MA','DZ','TN','LY','EG','IL','JO','SY','LB','IQ','SA','GL','GE','AM','IR','PS')
 ap=[q for q,v in r.items() if v['routes'] and v['latitude'] and 27.4<float(v['latitude'])<71.4 and -31.6<float(v['longitude'])<45 and v['country_code'] not in BAD]
 oa={x['iata_code']:x for x in csv.DictReader(open('dl/airports.csv')) if x['iata_code']}
 P=np.array([[float(r[q]['latitude']),float(r[q]['longitude'])] for q in ap]);ad_,aj=kd.query(xyz(P[:,0],P[:,1]));an=bi[aj];si=np.where(small)[0];d2,j2=cKDTree(xyz(ny[si],nx[si])).query(xyz(P[:,0],P[:,1]));us=(ad_>3)&(d2<ad_);an[us]=si[j2[us]];ad_=np.where(us,d2,ad_)
 print('far-snapped airports',[(q,round(x,1)) for q,x in zip(ap,ad_) if x>4])
-keep=np.zeros(T,bool);keep[smp[smp>=0]]=True;keep[an]=True;keep[V:]=True
+keep=np.zeros(T,bool);keep[smp[smp>=0]]=True;keep[smp7[smp7>=0]]=True;keep[an]=True;keep[V:]=True
 a,b,w,ln=contract(a,b,w,ln,T,keep);un,ii=np.unique(np.concatenate([a,b]),return_inverse=True);M=len(un);a=ii[:len(a)];b=ii[len(a):];print('contracted',M,len(a),time.time()-t,flush=True)
-mp=np.full(T+1,-1);mp[un]=np.arange(M);sm=mp[smp];an=np.where(ad_>6,-1,mp[an])
+mp=np.full(T+1,-1);mp[un]=np.arange(M);sm=mp[smp];sm7=mp[smp7];an=np.where(ad_>6,-1,mp[an])
 s=np.concatenate([a,b]);q=np.concatenate([b,a]);o=np.argsort(s,kind='stable');adj=q[o];aw=np.concatenate([w,w])[o];al=np.concatenate([ln,ln])[o];ast=np.searchsorted(s[o],np.arange(M+1))
 import heapq
 @nb.njit
@@ -106,6 +117,21 @@ def allair(an,ast,adj,aw,al,M,sm,ex):
     return T,KM
 TT,KM=allair(an,ast,adj,aw,al,M,sm,ex_)
 TT[TT>240]=np.inf
+# fine cells: minutes for each airport that serves the surrounding region, 255 = more than 4 hours
+@nb.njit(parallel=True)
+def fine(an,ast,adj,aw,al,M,sm,ex,TT):
+    A=len(an);N=len(sm);O=np.full((A,N),255,np.uint8)
+    for i in nb.prange(A):
+        if an[i]<0:continue
+        D,_=dj(an[i],ast,adj,aw,al,M,300.)
+        for h in range(N):
+            if not np.isfinite(TT[i,h//49]):continue
+            k=sm[h];k=k[k>=0]
+            if len(k)==0:continue
+            v=np.sort(D[k])[(len(k)-1)//2]+5+ex[h]*2
+            if v<=240:O[i,h]=np.uint8(round(v))
+    return O
+np.save('out/drive7.npy',fine(an,ast,adj,aw,al,M,sm7,ex7,TT));print('fine drive',time.time()-t,flush=True)
 np.savez('out/drive.npz',T=TT,KM=KM,ap=np.array(ap));print('done',time.time()-t,'pairs',np.isfinite(TT).sum(),'hex with airport',np.isfinite(TT).any(0).mean())
 for nme,y,x,L_ in[('Durbuy',50.35,5.45,['CRL','LGG','BRU','LUX']),('Zermatt',46.02,7.75,['GVA','ZRH','SIR']),('Chamonix',45.92,6.87,['GVA','LYS']),('Garmisch',47.49,11.09,['MUC','INN']),('Keswick',54.6,-3.13,['MAN','NCL','GLA']),('Zakopane',49.3,19.95,['KRK','TAT'])]:
     h=np.searchsorted(ids,h3.latlng_to_cell(y,x,5));print(nme,[(q,float(TT[ap.index(q),h].round()),float(KM[ap.index(q),h].round())) for q in L_ if q in ap])

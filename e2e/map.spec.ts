@@ -47,7 +47,7 @@ test('hovering shows a summary, clicking opens the region, empty map does neithe
   await page.mouse.move(x, y);
   await expect(app.tip).toContainText('Hochspitz, Switzerland');
   await expect(app.tip).toContainText('Match 100');
-  await expect(app.tip).toContainText('3,200 m');
+  await expect(app.tip).toContainText('3,500 m'); // zoomed in, so the small hexagon at the summit
   await page.mouse.move(x - 250, y);
   await expect(app.tip).toHaveCount(0);
   await page.mouse.click(x - 250, y);

@@ -3,31 +3,32 @@
   import { CRITERIA, matchUnit, matchAirports, routeMatches, hm, int, type Context, type Settings } from './criteria';
   import { rampColor, rampInk } from './ramp';
   import type { Dataset } from './data';
-  let { d, cell, score, ctx, settings, values, units, onclose }: {
-    d: Dataset; cell: number; score: number; ctx: Context; settings: Settings;
-    values: Record<string, Float32Array>; units: Record<string, Float32Array>; onclose: () => void;
+  import { cooler, minutesTo, type Spot } from './fine';
+  let { d, cell, spot, score, ctx, settings, values, units, onclose, onregion }: {
+    d: Dataset; cell: number; spot: Spot | null; score: number; ctx: Context; settings: Settings;
+    values: Record<string, number>; units: Record<string, number>; onclose: () => void; onregion: () => void;
   } = $props();
   const MONTHS = 'JFMAMJJASOND';
-  const ll = $derived(cellToLatLng(d.ids[cell]));
+  const ll = $derived(cellToLatLng(spot ? spot.tile.cells[spot.row] : d.ids[cell]));
   const climate = $derived([
     { label: 'Temperature', unit: '°C', k: 't', lo: -10, hi: 30, dp: 0 },
     { label: 'Sun per day', unit: 'h', k: 's', lo: 0, hi: 14, dp: 1 },
     { label: 'Rain days', unit: 'days', k: 'r', lo: 0, hi: 25, dp: 0 },
   ].map((c) => {
-    const v = Array.from({ length: 12 }, (_, m) => d.get(c.k + m, cell));
+    const v = Array.from({ length: 12 }, (_, m) => d.get(c.k + m, cell) - (spot && c.k === 't' ? cooler(d, spot) : 0));
     return { ...c, v, avg: ctx.months.reduce((t, m) => t + v[m], 0) / ctx.months.length };
   }));
   const airports = $derived.by(() => {
     const ok = matchAirports(d, ctx), a = d.airports, { apoff, apidx, apmin, apkm } = d.raw, out = [];
-    for (let k = apoff[cell]; k < apoff[cell + 1] && out.length < 5; k++) {
-      const i = apidx[k];
-      if (!ok[i]) continue;
+    for (let k = apoff[cell]; k < apoff[cell + 1]; k++) {
+      const i = apidx[k], min = spot ? minutesTo(spot, k - apoff[cell]) : apmin[k];
+      if (!ok[i] || Number.isNaN(min)) continue;
       const routes = a.routes[i].filter((r) => routeMatches(r, ctx));
       const lines = new Set<string>();
       for (const r of routes) for (const x of r.slice(1)) if (!ctx.airlines.length || ctx.airlines.includes(x)) lines.add(a.airlines[x]);
-      out.push({ name: a.name[i], iata: a.iata[i], min: apmin[k], km: apkm[k], n: routes.length, lines: [...lines].sort() });
+      out.push({ name: a.name[i], iata: a.iata[i], min, km: spot ? 0 : apkm[k], n: routes.length, lines: [...lines].sort() });
     }
-    return out;
+    return out.sort((x, y) => x.min - y.min).slice(0, 5);
   });
   const town = $derived(d.raw.bigidx[cell]);
   const facts = $derived([
@@ -46,6 +47,7 @@
     <div><h2>{d.placeName(cell)}</h2><p>{d.country(cell)}</p></div>
     <button onclick={onclose}>Back to list</button>
   </header>
+  {#if spot}<p class="dim spot">This spot, about 5 km². <button onclick={onregion}>Show the whole region</button></p>{/if}
   {#if score >= 0}
     <p class="score"><b class="num" style:background={rampColor(score)} style:color={rampInk(score)}>{Math.round(score * 100)}</b> out of 100 on your selected layers</p>
   {:else}
@@ -55,8 +57,8 @@
   <h3>How it compares</h3>
   <ul class="rows">
     {#each CRITERIA as c (c.id)}
-      {@const v = values[c.id][cell]}
-      {@const m = matchUnit(units[c.id][cell], settings[c.id].lo, settings[c.id].hi)}
+      {@const v = values[c.id]}
+      {@const m = matchUnit(units[c.id], settings[c.id].lo, settings[c.id].hi)}
       <li class:off={!settings[c.id].on}>
         <span>{c.label}</span><span class="num">{Number.isNaN(v) ? 'none in 4 h' : c.format(v)}</span>
         {#if settings[c.id].on}<i style:background={rampColor(m)} style:color={rampInk(m)} class="num">{Math.round(m * 100)}</i>{:else}<i class="none">off</i>{/if}
@@ -81,14 +83,14 @@
   <h3>Airports by car</h3>
   {#each airports as a (a.iata)}
     <div class="air">
-      <b>{a.name} ({a.iata})</b><span class="num">{hm(a.min)}, {a.km} km</span>
+      <b>{a.name} ({a.iata})</b><span class="num">{hm(a.min)}{a.km ? `, ${a.km} km` : ''}</span>
       <p>{ctx.origins.length ? '' : `${a.n} destinations. `}{a.lines.slice(0, 6).join(', ')}{a.lines.length > 6 ? ` and ${a.lines.length - 6} more` : ''}</p>
     </div>
   {:else}
     <p class="dim">No airport within a 4-hour drive matches your flight filters.</p>
   {/each}
 
-  <h3>More about this region</h3>
+  <h3>{spot ? 'More about the region around it' : 'More about this region'}</h3>
   <dl>{#each facts as [k, v] (k)}<div><dt>{k}</dt><dd class="num">{v}</dd></div>{/each}</dl>
   <p class="links">
     <a href="https://hiking.waymarkedtrails.org/#?map={at}" target="_blank" rel="noopener">Marked trails here</a>
@@ -104,6 +106,8 @@
   h3 { font-size: 16px; margin: 22px 0 6px; }
   header p, .dim { color: var(--dim); }
   header button { flex: none; border: 1px solid var(--dim); background: none; border-radius: 4px; height: 40px; padding: 0 12px; font-size: 14px; }
+  .spot { margin-top: 8px; font-size: 15px; }
+  .spot button { border: 0; background: none; padding: 6px 0; color: var(--good); text-decoration: underline; }
   .score { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
   .score b { font-size: 26px; line-height: 1; padding: 9px 10px 5px; border-radius: 4px; }
   ul { list-style: none; margin: 0; padding: 0; }

@@ -7,7 +7,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
-  use: { baseURL: 'http://localhost:4173', trace: 'on-first-retry' },
+  use: { baseURL: 'http://localhost:4173', trace: 'on-first-retry', actionTimeout: 5000 },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } } }],
   webServer: {
     command: 'npx vite build && npx vite preview --port 4173 --strictPort',

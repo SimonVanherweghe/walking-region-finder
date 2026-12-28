@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { mockWorld, type MockWorld } from '../test/mockWorld';
 
@@ -18,9 +19,13 @@ export class App {
   }
   async useData(w: MockWorld) {
     const files: Record<string, unknown> = { 'meta.json': w.meta, 'airports.json': w.airports, 'towns.json': w.towns, 'geo.json': w.geo };
-    await this.page.route('**/data/*', (r) => {
+    await this.page.route('**/data/**', (r) => {
       const f = new URL(r.request().url()).pathname.split('/').pop()!;
       if (f === 'cells.bin') return r.fulfill({ body: Buffer.from(w.cells), contentType: 'application/octet-stream' });
+      if (r.request().url().includes('/data/fine/')) {
+        const t = w.fine[f.replace('.bin', '')];
+        return t ? r.fulfill({ body: gzipSync(t), contentType: 'application/octet-stream' }) : r.fulfill({ status: 404 });
+      }
       if (f === 'relief.webp') return r.fulfill({ body: PIXEL, contentType: 'image/png' });
       return f in files ? r.fulfill({ json: files[f] }) : r.abort();
     });

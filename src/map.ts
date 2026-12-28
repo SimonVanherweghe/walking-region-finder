@@ -2,6 +2,7 @@ import { Map as MlMap, NavigationControl, ScaleControl, AttributionControl, setW
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { latLngToCell, cellToBoundary } from 'h3-js';
 import type { Dataset } from './data';
+import { FINE_ZOOM, FineStore, regionOf, spotAt, type Spot, type Tile } from './fine';
 import { HeatLayer } from './heatLayer';
 
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
@@ -14,19 +15,30 @@ const LIGHT = { sea: '#c3d8dd', off: '#dfe0da', border: '#4b4f48', ink: '#1b1d18
 const DARK = { sea: '#101a1e', off: '#24272a', border: '#0b0d0d', ink: '#f7f7f0', halo: 'rgba(12,14,14,.85)', bright: 0.45 };
 const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features });
 
-export interface MapHandlers { hover(cell: number, x: number, y: number): void; leave(): void; pick(cell: number): void }
+export interface MapHandlers {
+  /** `spot` is the fine cell under the pointer, once detail is loaded there. */
+  hover(cell: number, spot: Spot | null, x: number, y: number): void;
+  leave(): void;
+  pick(cell: number, spot: Spot | null): void;
+  /** Detail to draw: empty when zoomed out. */
+  detail(tiles: Tile[], state: 'off' | 'loading' | 'on' | 'failed'): void;
+}
 
 export class RegionMap {
   readonly map: MlMap;
-  readonly heat: HeatLayer;
+  readonly heat = new HeatLayer('heat');
+  readonly fine = new HeatLayer('heat-fine');
+  private store: FineStore;
+  private tiles: Tile[] = [];
   readonly ready: Promise<void>;
   private at: Map<string, number>;
   private detail = false;
 
-  constructor(el: HTMLElement, private d: Dataset, on: MapHandlers) {
+  constructor(el: HTMLElement, private d: Dataset, pos: Float32Array, private on: MapHandlers) {
     this.at = new Map(d.ids.map((id, i) => [id, i]));
-    this.heat = new HeatLayer(d.ids);
-    this.heat.opacity = (z) => (this.detail ? Math.max(0.12, 0.72 - Math.max(0, z - 7) * 0.17) : 0.8);
+    this.store = new FineStore(d, pos);
+    this.heat.setCells([{ id: 'all', cells: d.ids }]);
+    this.heat.opacity = this.fine.opacity = (z) => (this.detail ? Math.max(0.12, 0.72 - Math.max(0, z - 7) * 0.17) : 0.8);
     const css = getComputedStyle(el);
     const c = css.getPropertyValue('--map').trim() === 'dark' ? DARK : LIGHT;
     const t = d.towns;
@@ -78,25 +90,44 @@ export class RegionMap {
     this.map.addControl(new ScaleControl(), 'bottom-right');
     this.map.addControl(new AttributionControl({ compact: true, customAttribution: '© OpenStreetMap contributors, Overture Maps, Copernicus ERA5, GeoNames, Kontur' }), 'bottom-right');
     this.map.once('load', () => el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
-    this.ready = new Promise((ok) => this.map.once('style.load', () => { this.map.addLayer(this.heat, 'sea'); ok(); }));
+    this.ready = new Promise((ok) => this.map.once('style.load', () => { this.map.addLayer(this.heat, 'sea'); this.map.addLayer(this.fine, 'sea'); ok(); }));
+    this.map.on('moveend', () => this.refine());
     this.map.on('mousemove', (e) => {
-      const i = this.cellAt(e.lngLat.lat, e.lngLat.lng);
-      this.map.getCanvas().style.cursor = i >= 0 ? 'pointer' : '';
-      this.outline('hover', i);
-      if (i >= 0) on.hover(i, e.point.x, e.point.y); else on.leave();
+      const { cell, spot } = this.cellUnder(e.lngLat);
+      this.map.getCanvas().style.cursor = cell >= 0 ? 'pointer' : '';
+      this.outline('hover', this.idOf(cell, spot));
+      if (cell >= 0) on.hover(cell, spot, e.point.x, e.point.y); else on.leave();
     });
-    this.map.on('mouseout', () => { this.outline('hover', -1); on.leave(); });
-    this.map.on('click', (e) => { const i = this.cellAt(e.lngLat.lat, e.lngLat.lng); if (i >= 0) on.pick(i); });
+    this.map.on('mouseout', () => { this.outline('hover', null); on.leave(); });
+    this.map.on('click', (e) => { const { cell, spot } = this.cellUnder(e.lngLat); if (cell >= 0) on.pick(cell, spot); });
   }
 
-  private last: Record<string, number> = {};
-  private cellAt(lat: number, lng: number) { return this.at.get(latLngToCell(lat, lng, 5)) ?? -1; }
+  private last: Record<string, string | null> = {};
+  private cellUnder({ lat, lng }: { lat: number; lng: number }) {
+    const spot = spotAt(this.tiles, lat, lng);
+    return { spot, cell: spot ? regionOf(spot) : this.at.get(latLngToCell(lat, lng, 5)) ?? -1 };
+  }
+  idOf(cell: number, spot: Spot | null) { return spot ? spot.tile.cells[spot.row] : cell >= 0 ? this.d.ids[cell] : null; }
 
-  outline(source: 'hover' | 'sel', cell: number) {
+  private asked = 0;
+  /** Load and show the detail for the current view, or go back to whole regions. */
+  private async refine() {
+    const ask = ++this.asked;
+    const show = (tiles: Tile[], state: 'off' | 'loading' | 'on' | 'failed') => { this.tiles = tiles; this.on.detail(tiles, state); };
+    if (!this.d.meta.fine || this.map.getZoom() < FINE_ZOOM) return show([], 'off');
+    const b = this.map.getBounds(), ids = this.store.within(b.getWest(), b.getSouth(), b.getEast(), b.getNorth());
+    if (ids.every((id) => this.tiles.some((t) => t.id === id))) return show(this.tiles.filter((t) => ids.includes(t.id)), 'on');
+    show(this.tiles, 'loading');
+    const got = await Promise.allSettled(ids.map((id) => this.store.load(id)));
+    if (ask !== this.asked) return; // moved on meanwhile
+    show(got.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])), got.some((r) => r.status === 'rejected') ? 'failed' : 'on');
+  }
+
+  outline(source: 'hover' | 'sel', cell: string | null) {
     if (this.last[source] === cell) return;
     this.last[source] = cell;
-    const ring = cell < 0 ? [] : cellToBoundary(this.d.ids[cell], true);
-    (this.map.getSource(source) as GeoJSONSource | undefined)?.setData(fc(cell < 0 ? [] : [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }]));
+    const ring = cell ? cellToBoundary(cell, true) : [];
+    (this.map.getSource(source) as GeoJSONSource | undefined)?.setData(fc(!cell ? [] : [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } }]));
   }
 
   showAirports(ok: Uint8Array | null) {
@@ -107,7 +138,7 @@ export class RegionMap {
   }
 
   fly(lng: number, lat: number) {
-    const go = { center: [lng, lat] as [number, number], zoom: Math.max(this.map.getZoom(), 6.8) };
+    const go = { center: [lng, lat] as [number, number], zoom: Math.max(this.map.getZoom(), 7.5) };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.map.jumpTo(go); else this.map.flyTo({ ...go, duration: 1200 });
   }
 

@@ -69,4 +69,6 @@ plain('the real data loads and gives a full list', async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.sign')).toHaveCount(12);
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.locator('.sign').first().click();
+  await expect(page.getByText('Fine detail: 5 km² per hexagon')).toBeVisible();
 });

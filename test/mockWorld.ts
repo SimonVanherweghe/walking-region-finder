@@ -1,6 +1,6 @@
 // A tiny fictional Europe in the same file format as public/data.
 // Five regions of seven hexagons; each one is the perfect match for one of the presets.
-import { gridDisk, latLngToCell } from 'h3-js';
+import { cellToParent, gridDisk, latLngToCell } from 'h3-js';
 
 export interface Place {
   name: string; country: string; lat: number; lng: number;
@@ -92,8 +92,28 @@ export function mockWorld() {
     if (c.type === 'u64') new BigUint64Array(b, o, c.v.length).set(c.v as bigint[]);
     else new { u32: Uint32Array, u16: Uint16Array, u8: Uint8Array, i8: Int8Array }[c.type](b, o, c.v.length).set(c.v as number[]);
   }
+  // Detail: 49 cells per region. The 7 in the middle are 300 m higher, 0.6 °C cooler and 10 minutes further.
+  const fineCols: [string, 'u32' | 'u16' | 'u8', number][] = [['bigtown', 'u32', 1], ...(['top', 'mean', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'food'] as const).map((n) => [n, 'u16', SCALE[n] ?? 1] as [string, 'u16', number]), ['land', 'u8', 1]];
+  const fine: Record<string, Uint8Array> = {};
+  for (const tile of new Set(cells.map((c) => cellToParent(c.id, 3)))) {
+    const inside = cells.filter((c) => cellToParent(c.id, 3) === tile);
+    const parts: Uint8Array[] = fineCols.map(([n, type, s]) => {
+      const v = inside.flatMap(({ p }) => Array.from({ length: 49 }, (_, k) => {
+        const middle = k < 7;
+        const x = n === 'land' ? 100 : n === 'mean' ? p.top / 2 + (middle ? 100 : 0) : n === 'top' ? p.top + (middle ? 300 : 0) : p[n as 'slope'];
+        return Math.round(x / s);
+      }));
+      return new Uint8Array(new { u32: Uint32Array, u16: Uint16Array, u8: Uint8Array }[type](v).buffer);
+    });
+    for (const { p } of inside) for (const [, min] of p.drive) parts.push(Uint8Array.from({ length: 49 }, (_, k) => min + (k < 7 ? 10 : 0)));
+    const all = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
+    let o = 0;
+    for (const x of parts) { all.set(x, o); o += x.length; }
+    fine[tile] = all;
+  }
   return {
-    meta: { count: cells.length, columns, scale, countries, relief: [[-31, 71], [45, 71], [45, 27], [-31, 27]] as [number, number][], released: { overture: 'mock', osm: 'mock' } },
+    fine,
+    meta: { fine: { columns: fineCols as [string, string, number][] }, count: cells.length, columns, scale, countries, relief: [[-31, 71], [45, 71], [45, 27], [-31, 27]] as [number, number][], released: { overture: 'mock', osm: 'mock' } },
     airports: structuredClone(airports),
     towns: { n: places.map((p) => p.name), c: 'BECHESNLNO', p: places.map((p) => p.bigtown), x: places.map((p) => p.lng), y: places.map((p) => p.lat) },
     geo: { type: 'FeatureCollection' as const, features: [] },

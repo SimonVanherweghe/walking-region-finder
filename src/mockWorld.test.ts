@@ -1,8 +1,9 @@
-import { cellToLatLng } from 'h3-js';
+import { cellToLatLng, cellToParent } from 'h3-js';
 import { describe, expect, it } from 'vitest';
 import { CELLS_PER_PLACE, PLACES, mockWorld } from '../test/mockWorld';
-import { PRESETS, byId, combine, hm, toUnit, type Context } from './criteria';
+import { PRESETS, byId, combine, hm, matchAirports, toUnit, type Context } from './criteria';
 import { makeDataset } from './data';
+import { fineValues, readTile, regionOf, spotAt } from './fine';
 import { rampColor, rampInk, rampTexture } from './ramp';
 import { neighbours, topRegions } from './regions';
 
@@ -50,6 +51,29 @@ describe('ranking', () => {
     expect(topRegions(d, all, near, pos, 2)).toHaveLength(2);
     expect(topRegions(d, all.fill(0.49), near, pos)).toEqual([]);
   });
+});
+
+describe('detail', () => {
+  const load = (k: keyof typeof PLACES) => {
+    const id = cellToParent(d.ids[centre(k)], 3);
+    const regions = d.ids.flatMap((c, i) => (cellToParent(c, 3) === id ? [i] : []));
+    return readTile(d, id, regions, w.fine[id].slice().buffer);
+  };
+  const tile = load('hills'), spot = spotAt([tile], pos[centre('hills') * 2 + 1], pos[centre('hills') * 2])!;
+  const at = (id: string, o: Partial<Context> = {}) => fineValues(d, [tile], id, byId[id].values(d, ctx(o)), matchAirports(d, ctx(o)))[spot.row];
+
+  it('finds the small hexagon and the region it belongs to', () => expect(regionOf(spot)).toBe(centre('hills')));
+  it('uses its own height, and corrects the temperature for it', () => {
+    expect(at('top')).toBe(1000);
+    expect(at('temp')).toBeCloseTo(19.4);
+    expect(at('sun')).toBeCloseTo(8);
+  });
+  it('takes the nearest airport that matches', () => {
+    expect(at('drive')).toBe(50);
+    expect(at('drive', { minDestinations: 1 })).toBe(30);
+    expect(at('drive', { airlines: [1] })).toBe(210);
+  });
+  it('refuses a file that does not fit', () => expect(() => readTile(d, tile.id, tile.regions, new ArrayBuffer(tile.cells.length * 25))).toThrow('does not fit'));
 });
 
 describe('formatting', () => {

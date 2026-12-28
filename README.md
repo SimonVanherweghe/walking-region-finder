@@ -31,6 +31,16 @@ unless they are part of a marked route.
 scheduled flights, up to 4 hours. All airports in reach are stored per hexagon, so the airline and origin filters give the
 nearest airport that actually matches.
 
+## Detail when you zoom in
+
+From zoom level 7 the map switches to hexagons of about 5 km², 49 per region. They come in small files (`public/data/fine`, one per
+H3 resolution 3 cell) that load only for the area in view.
+
+- Height, steepness and drive time are those of the small hexagon itself. Temperature is corrected for its altitude.
+- Loops and people are counted over the hexagon and its six neighbours, so a loop does not have to fit in 5 km².
+- Hotels, restaurants and the valley-to-summit climb look about 9 km around, scaled to region size, so the sliders mean the same at every zoom level.
+- Sun and rain have no finer detail: the source grid is 28 km.
+
 ## Data
 
 | Layer | Source |

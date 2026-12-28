@@ -5,6 +5,7 @@
   import { neighbours, topRegions } from './regions';
   import { rampColor, rampCss } from './ramp';
   import type { RegionMap } from './map';
+  import { fineValues, PER_REGION, type Spot, type Tile } from './fine';
   import RangeSlider from './RangeSlider.svelte';
   import PickMany from './PickMany.svelte';
   import RegionDetail from './RegionDetail.svelte';
@@ -38,8 +39,12 @@
   let smooth = $state(true);
   let topo = $state(false);
   let trails = $state(false);
-  let picked = $state(-1);
-  let hover = $state<{ i: number; x: number; y: number } | null>(null);
+  /** `spot` is set when a small hexagon is meant instead of the whole region. */
+  interface Target { i: number; spot: Spot | null }
+  let picked = $state.raw<Target | null>(null);
+  let hover = $state.raw<(Target & { x: number; y: number }) | null>(null);
+  let tiles = $state.raw<Tile[]>([]);
+  let detail = $state<'off' | 'loading' | 'on' | 'failed'>('off');
   let mapEl: HTMLDivElement;
   let map = $state.raw<RegionMap | null>(null);
   let near: Int32Array = new Int32Array(), pos: Float32Array = new Float32Array();
@@ -56,8 +61,9 @@
         ctx.origins = start.ctx.origins.map((n) => data.airports.iata.indexOf(n)).filter((i) => i >= 0);
       }
       d = data;
-      const m = new RegionMap(mapEl, data, {
-        hover: (i, x, y) => (hover = { i, x, y }), leave: () => (hover = null), pick: (i) => (picked = i),
+      const m = new RegionMap(mapEl, data, pos, {
+        hover: (i, spot, x, y) => (hover = { i, spot, x, y }), leave: () => (hover = null), pick: (i, spot) => (picked = { i, spot }),
+        detail: (t, state) => { if (t.length || tiles.length) tiles = t; detail = state; },
       });
       await m.ready;
       map = m;
@@ -85,6 +91,34 @@
     if (!d || !units) return null;
     return combine(d.count, onIds.map((k) => ({ units: units[k], s: { ...settings[k] } })));
   });
+  const airportsOk = $derived(d && matchAirports(d, { ...ctx, airlines: [...ctx.airlines], origins: [...ctx.origins] }));
+  // The same again for the small hexagons in view.
+  const fineUnits = $derived.by(() => {
+    if (!d || !values || !airportsOk || !tiles.length) return null;
+    return unitsOf(Object.fromEntries(onIds.map((k) => [k, fineValues(d!, tiles, k, values[k], airportsOk)])));
+  });
+  const fineShown = $derived.by(() => {
+    if (!fineUnits) return null;
+    const land = tiles.flatMap((t) => [...t.raw.land]);
+    if (solo && fineUnits[solo]) return fineUnits[solo].map((x, i) => (land[i] ? matchUnit(x, settings[solo].lo, settings[solo].hi) : -1));
+    return combine(land.length, onIds.map((k) => ({ units: fineUnits[k], s: { ...settings[k] } }))).map((x, i) => (land[i] ? x : -1));
+  });
+  /** Everything the tooltip and the details panel need about one region or one small hexagon. */
+  function look(t: Target) {
+    const one: [string, Float32Array][] = CRITERIA.map((c) => {
+      if (!t.spot) return [c.id, Float32Array.of(values![c.id][t.i])];
+      const { tile, row } = t.spot, r = Math.floor(row / PER_REGION);
+      const own: Tile = { ...tile, regions: [t.i], minutes: [tile.minutes[r]], cells: tile.cells.slice(r * PER_REGION, (r + 1) * PER_REGION),
+        raw: Object.fromEntries(Object.entries(tile.raw).map(([k, a]) => [k, a.subarray(r * PER_REGION, (r + 1) * PER_REGION)])) as Tile['raw'] };
+      return [c.id, fineValues(d!, [own], c.id, values![c.id], airportsOk!).slice(row % PER_REGION, (row % PER_REGION) + 1)];
+    });
+    const v = Object.fromEntries(one), u = unitsOf(v)!;
+    const score = combine(1, onIds.map((k) => ({ units: u[k], s: { ...settings[k] } })))[0];
+    const first = (o: Record<string, Float32Array>) => Object.fromEntries(Object.entries(o).map(([k, a]) => [k, a[0]])) as Record<string, number>;
+    return { values: first(v), units: first(u), score };
+  }
+  const tip = $derived(hover && d && values && airportsOk ? look(hover) : null);
+  const facts = $derived(picked && d && values && airportsOk ? look(picked) : null);
   const shown = $derived(solo && units && d ? units[solo].map((x) => matchUnit(x, settings[solo].lo, settings[solo].hi)) : score);
   const best = $derived(d && score ? topRegions(d, score, near, pos) : []);
   const preset = $derived(PRESETS.find((p) => p.months.join() === ctx.months.join() && CRITERIA.every((c) => {
@@ -92,8 +126,20 @@
     return a.on === b.on && (!a.on || (a.lo === b.lo && a.hi === b.hi && a.weight === b.weight && a.must === b.must));
   }))?.id);
 
-  $effect(() => { if (map && shown) map.heat.setScores(shown, smooth); });
-  $effect(() => { map?.outline('sel', picked); });
+  $effect(() => {
+    if (!map || !shown) return;
+    if (!fineShown) return map.heat.setScores(shown, smooth);
+    // leave out the regions that are drawn in detail
+    const rest = shown.slice();
+    for (const t of tiles) for (const i of t.regions) rest[i] = -1;
+    map.heat.setScores(rest, smooth);
+  });
+  $effect(() => {
+    if (!map) return;
+    map.fine.setCells(fineShown ? tiles : []);
+    if (fineShown) map.fine.setScores(fineShown, smooth);
+  });
+  $effect(() => { map?.outline('sel', picked && map.idOf(picked.i, picked.spot)); });
   $effect(() => { if (map && d) map.showAirports(settings.drive.on ? matchAirports(d, { ...ctx, airlines: [...ctx.airlines], origins: [...ctx.origins] }) : null); });
   $effect(() => { if (map && ONLINE) map.setTopo(topo); });
   $effect(() => { if (map && ONLINE) map.setTrails(trails); });
@@ -110,7 +156,7 @@
     if (!ctx.months.includes(m)) ctx.months = [...ctx.months, m];
     else if (ctx.months.length > 1) ctx.months = ctx.months.filter((x) => x !== m);
   }
-  function open(i: number) { picked = i; map?.fly(pos[i * 2], pos[i * 2 + 1]); }
+  function open(i: number) { picked = { i, spot: null }; map?.fly(pos[i * 2], pos[i * 2 + 1]); }
 
   const airlineOpts = $derived.by(() => {
     if (!d) return [];
@@ -195,7 +241,7 @@
         <li><b>Flights</b>: OurAirports and Jonty’s airline-route-data. Many routes are seasonal, so check before booking.</li>
         <li><b>Drive times</b>: shortest path over the Overture road network at typical speeds, ferries included.</li>
       </ul>
-      <p>Each hexagon is about 250 km². Russia, Belarus and Ukraine are not covered.</p>
+      <p>Zoomed out, each hexagon is about 250 km². Zoomed in it is about 5 km², where loops are counted within about 3.5 km, and hotels, restaurants and the valley-to-summit climb within about 9 km. Sun and rain have no finer detail. Russia, Belarus and Ukraine are not covered.</p>
     </details>
   </aside>
 
@@ -203,14 +249,14 @@
     <div class="map" bind:this={mapEl}></div>
     {#if error}<div class="load" role="alert"><p>{error}</p></div>
     {:else if !map}<div class="load" role="status"><p>Loading regions, {Math.round(progress * 100)}%</p><progress value={progress}></progress></div>{/if}
-    {#if hover && d && score && values && units}
+    {#if hover && d && tip}
       <div class="tip" style:left="{hover.x}px" style:top="{hover.y}px" class:flip={hover.x > (mapEl?.clientWidth ?? 0) - 260} class:up={hover.y > (mapEl?.clientHeight ?? 0) / 2}>
         <b>{d.placeName(hover.i)}, {d.country(hover.i)}</b>
-        <span>{score[hover.i] < 0 ? (onIds.length ? 'Misses a must-have' : 'No layers on') : `Match ${Math.round(score[hover.i] * 100)}`}</span>
+        <span>{tip.score < 0 ? (onIds.length ? 'Misses a must-have' : 'No layers on') : `Match ${Math.round(tip.score * 100)}`}</span>
         <ul>
           {#each solo ? [solo] : onIds as k (k)}
-            {@const m = matchUnit(units[k][hover.i], settings[k].lo, settings[k].hi)}
-            {@const v = values[k][hover.i]}
+            {@const m = matchUnit(tip.units[k], settings[k].lo, settings[k].hi)}
+            {@const v = tip.values[k]}
             <li><i style:background={rampColor(m)}></i>{byId[k].label}<span class="num">{Number.isNaN(v) ? 'none in 4 h' : byId[k].format(v)}</span></li>
           {/each}
         </ul>
@@ -220,6 +266,7 @@
       <p>{solo ? `${byId[solo].label} only` : onIds.length ? `${onIds.length} ${onIds.length === 1 ? 'layer' : 'layers'} combined` : 'Switch on a layer to start'}</p>
       <div class="ramp" style:background={rampCss}></div>
       <div class="ends"><span>Doesn’t suit you</span><span>Suits you</span></div>
+      {#if d?.meta.fine}<div class="detail" role="status">{{ off: 'Zoom in for finer detail', loading: 'Loading finer detail', on: 'Fine detail: 5 km² per hexagon', failed: 'Some detail could not be loaded' }[detail]}</div>{/if}
       <div class="toggles">
         <label class="check"><input id="hex" type="checkbox" checked={!smooth} onchange={(e) => (smooth = !e.currentTarget.checked)} /> Hexagons</label>
         {#if ONLINE}
@@ -231,8 +278,8 @@
   </main>
 
   <aside class="results">
-    {#if d && score && values && units && picked >= 0}
-      <RegionDetail {d} cell={picked} score={score[picked]} {ctx} {settings} {values} {units} onclose={() => (picked = -1)} />
+    {#if d && picked && facts}
+      <RegionDetail {d} cell={picked.i} spot={picked.spot} score={facts.score} {ctx} {settings} values={facts.values} units={facts.units} onclose={() => (picked = null)} onregion={() => (picked = { i: picked!.i, spot: null })} />
     {:else}
       <section class="best">
         <h2>Best matches</h2>
@@ -300,6 +347,7 @@
   .legend p { font-weight: 700; margin-bottom: 6px; }
   .ramp { height: 12px; border-radius: 2px; }
   .ends { display: flex; justify-content: space-between; margin-top: 3px; }
+  .detail { margin-top: 5px; color: var(--dim); }
   .toggles { display: flex; flex-wrap: wrap; gap: 0 14px; }
   .tip { position: absolute; z-index: 3; pointer-events: none; width: 236px; margin: 16px 0 0 16px; padding: 9px 11px; background: var(--bg); border-radius: 4px; box-shadow: 0 2px 12px #0005; font-size: 14px; display: grid; line-height: 1.3; }
   .tip.flip { transform: translateX(calc(-100% - 32px)); }

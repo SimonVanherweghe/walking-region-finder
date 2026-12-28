@@ -7,6 +7,8 @@ interface Meta {
   scale: Record<string, number>;
   countries: string[];
   relief: [number, number][];
+  /** Columns of the detail files: name, type, scale. */
+  fine?: { columns: [string, string, number][] };
   released: { overture: string; osm: string };
 }
 

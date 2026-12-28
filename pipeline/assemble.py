@@ -81,6 +81,7 @@ import re;cs=[c for c in cs if not re.search(r' \d\d$|Arrondissement',c[0])]
 cs.sort(key=lambda c:-c[2]);print(len(C),len(cs),cs[:3])
 from scipy.spatial import cKDTree
 xyz=lambda la,lo:np.stack([np.cos(np.radians(la))*np.cos(np.radians(lo)),np.cos(np.radians(la))*np.sin(np.radians(lo)),np.sin(np.radians(la))],-1)*6371
+np.savez('out/towns.npz',p=[c[2] for c in cs],lat=[c[3] for c in cs],lon=[c[4] for c in cs])
 T=xyz(np.array([c[3] for c in cs]),np.array([c[4] for c in cs]));kd=cKDTree(T);H=xyz(lat,lon)
 near=kd.query_ball_point(H,25);bigi=np.array([min(x) if x else 65535 for x in near])
 inh=kd.query_ball_point(H,9)
