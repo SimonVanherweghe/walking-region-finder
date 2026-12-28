@@ -12,6 +12,9 @@ npm test         # unit tests
 npm run test:e2e # browser tests (first time: npx playwright install chromium)
 ```
 
+The browser tests in `e2e/` run on a small fictional dataset, `test/mockWorld.ts`: five regions that each match one preset exactly.
+One smoke test uses the real data. Requests to other sites are stubbed.
+
 Live at https://donebysimon.be/walking-region-finder/. Every push to `main` is tested and deployed by `.github/workflows/deploy.yml`.
 
 ## How the score works

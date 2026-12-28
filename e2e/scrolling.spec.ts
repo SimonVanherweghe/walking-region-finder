@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const pageScroll = (page: Page) => page.evaluate(() => {
   const app = document.querySelector('.app')!;
@@ -11,11 +12,7 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 900, height: 700 
   test.describe(`${viewport.width}px wide`, () => {
     test.use({ viewport });
 
-    test.beforeEach(async ({ page }) => {
-      await page.goto('./');
-      await expect(page.getByText('Loading regions')).toBeHidden();
-      await expect(page.locator('.sign').first()).toBeVisible();
-    });
+    test.beforeEach(({ app }) => app.open());
 
     test('switching any layer leaves the page and the sidebar where they are', async ({ page }) => {
       const sidebar = page.locator('.controls');

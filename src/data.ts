@@ -54,6 +54,7 @@ export async function loadData(onProgress: (share: number) => void): Promise<Dat
   const small = Promise.all([
     json<Meta>('meta.json'), json<Airports>('airports.json'), json<Towns>('towns.json'), json<GeoJSON.FeatureCollection>('geo.json'),
   ]);
+  small.catch(() => {}); // reported by the await below; without this a fast failure also counts as unhandled
   const res = await fetchOk('cells.bin');
   const meta0 = await json<Meta>('meta.json');
   const total = Math.max(...Object.values(meta0.columns).map(([o, n, t]) => o + n * (t === 'u64' ? 8 : TYPES[t as keyof typeof TYPES].BYTES_PER_ELEMENT)));

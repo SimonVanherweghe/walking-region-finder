@@ -21,7 +21,10 @@
       if (!s || !Array.isArray(s.ctx?.months) || !s.ctx.months.length) return null;
       const base = structuredClone(PRESETS[0].settings);
       for (const c of CRITERIA) Object.assign(base[c.id], s.settings?.[c.id]);
-      return { settings: base, ctx: s.ctx as { months: number[]; airlines: string[]; origins: string[]; minDestinations: number } };
+      const months = (s.ctx.months as unknown[]).filter((m): m is number => Number.isInteger(m) && (m as number) >= 0 && (m as number) < 12);
+      if (!months.length) return null;
+      const names = (x: unknown) => (Array.isArray(x) ? x as string[] : []);
+      return { settings: base, ctx: { months, airlines: names(s.ctx.airlines), origins: names(s.ctx.origins), minDestinations: s.ctx.minDestinations === 1 ? 1 : 5 } };
     } catch { return null; }
   }
   const start = saved();
