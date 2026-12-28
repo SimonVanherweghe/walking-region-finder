@@ -44,3 +44,40 @@ test('villages are a layer', async ({ app }) => {
   await expect(app.switch('Villages and hamlets')).toBeChecked();
   await expect(app.signs.first()).toContainText('Vlakwijk');
 });
+
+test('while comparing, settings without influence are dimmed and the others still work', async ({ app, page }) => {
+  await app.startWith({ top: {} });
+  await app.open();
+  await app.sign('Heuvelberg').click();
+  await app.results.getByRole('button', { name: 'Find similar regions' }).click();
+  await expect(app.controls).toContainText('Comparing with Heuvelberg');
+  const layer = app.controls.locator('.layer').filter({ hasText: 'Summit height' });
+  await expect(layer.locator('.switch')).toHaveCSS('opacity', '0.4');
+  await expect(layer.locator('.switch')).toHaveAttribute('inert');
+  await expect(layer.locator('.opts')).toHaveCSS('opacity', '0.4');
+  // These do count, so they show even with their layers off.
+  await app.controls.getByLabel('Only hotels').uncheck();
+  await expect(app.controls.getByLabel('Only with these airlines')).toBeVisible();
+  await expect(app.controls.getByRole('button', { name: 'Feb' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Stop comparing' }).click();
+  await expect(layer.locator('.switch')).toHaveCSS('opacity', '1');
+  await expect(app.controls.getByLabel('Only hotels')).toHaveCount(0);
+});
+
+test('reset all goes back to a first visit', async ({ app, page }) => {
+  await app.startWith({ relief: {}, hotels: {}, drive: {} }, { months: [1], onlyHotels: false, minDestinations: 1 });
+  await app.open();
+  await page.locator('#hex').check();
+  await app.signs.first().click();
+  await app.results.getByRole('button', { name: 'Find similar regions' }).click();
+  await app.controls.getByRole('button', { name: 'Reset all' }).click();
+  await expect(app.results.getByRole('heading', { name: 'Best matches' })).toBeVisible();
+  await expect(app.controls.getByRole('button', { name: 'Rolling hills' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(app.switch('Valley-to-summit climb')).not.toBeChecked();
+  await expect(app.controls.getByLabel('Only hotels')).toBeChecked();
+  await expect(page.locator('#small')).toBeChecked();
+  await expect(page.locator('#hex')).not.toBeChecked();
+  await page.reload();
+  await app.ready();
+  await expect(app.controls.getByRole('button', { name: 'Rolling hills' })).toHaveAttribute('aria-pressed', 'true');
+});

@@ -170,6 +170,13 @@
   });
 
   function usePreset(p: (typeof PRESETS)[number]) { settings = structuredClone(p.settings); ctx.months = [...p.months]; solo = ''; like = null; }
+  /** Everything as on a first visit. */
+  function reset() {
+    usePreset(PRESETS[0]);
+    Object.assign(ctx, { airlines: [], origins: [], minDestinations: 5, onlyHotels: true });
+    picked = null; smooth = true; topo = trails = false;
+    map?.overview();
+  }
   function month(m: number) {
     if (!ctx.months.includes(m)) ctx.months = [...ctx.months, m];
     else if (ctx.months.length > 1) ctx.months = ctx.months.filter((x) => x !== m);
@@ -208,6 +215,10 @@
     <div class="presets" role="group" aria-label="Start from an example">
       {#each PRESETS as p (p.id)}<button aria-pressed={preset === p.id} onclick={() => usePreset(p)}>{p.label}</button>{/each}
     </div>
+    <div class="top">
+      {#if like}<p class="help" role="status">Comparing with {likeName}. Dimmed settings have no influence.</p>{/if}
+      <button class="reset" onclick={reset}>Reset all</button>
+    </div>
     {#each GROUPS as g (g)}
       <section class="group" aria-label={g}>
         <h2>{g}</h2>
@@ -219,15 +230,15 @@
         {#each CRITERIA.filter((c) => c.group === g) as c (c.id)}
           {@const s = settings[c.id]}
           <div class="layer" class:on={s.on}>
-            <label class="switch" title={c.help}>
+            <label class="switch" class:dimmed={like} inert={!!like} title={c.help}>
               <input id="on-{c.id}" type="checkbox" role="switch" bind:checked={s.on} /><span class="knob"></span>
               <span class="name">{labelOf(c, ctx)}</span>
             </label>
-            {#if s.on}
-              <span class="range num">{rangeText(c.id)}</span>
+            {#if s.on || (like && (c.id === 'hotels' || c.id === 'drive'))}
+              {#if s.on}<span class="range num" class:dimmed={like}>{rangeText(c.id)}</span>{/if}
               <div class="body">
-                <p class="help">{c.help}</p>
-                <RangeSlider id="r-{c.id}" label={labelOf(c, ctx)} bind:lo={s.lo} bind:hi={s.hi} hist={hists?.[c.id] ?? []} format={(x) => c.format(fromUnit(c, x))} />
+                {#if s.on}<div class:dimmed={like} inert={!!like}><p class="help">{c.help}</p>
+                <RangeSlider id="r-{c.id}" label={labelOf(c, ctx)} bind:lo={s.lo} bind:hi={s.hi} hist={hists?.[c.id] ?? []} format={(x) => c.format(fromUnit(c, x))} /></div>{/if}
                 {#if c.id === 'hotels'}<label class="check"><input id="only-hotels" type="checkbox" bind:checked={ctx.onlyHotels} /> Only hotels, no B&Bs, guest houses or holiday homes</label>{/if}
                 {#if c.id === 'drive' && d}
                   <div class="flights">
@@ -237,13 +248,13 @@
                     <p class="help" role="status">{flightNote}</p>
                   </div>
                 {/if}
-                <div class="opts">
+                {#if s.on}<div class="opts" class:dimmed={like} inert={!!like}>
                   <label>Weight
                     <select id="w-{c.id}" bind:value={s.weight}><option value={1}>Low</option><option value={2}>Normal</option><option value={3}>High</option></select>
                   </label>
                   <label class="check" title="Hide regions outside this range completely"><input id="m-{c.id}" type="checkbox" bind:checked={s.must} /> Must have</label>
                   <button aria-pressed={solo === c.id} onclick={() => { solo = solo === c.id ? '' : c.id; like = null; }}>{solo === c.id ? 'Show all' : 'Show alone'}</button>
-                </div>
+                </div>{/if}
               </div>
             {/if}
           </div>
@@ -333,6 +344,9 @@
   h1 { font-size: 27px; font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; }
   h2 { font-size: 19px; font-weight: 800; }
   .presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dimmed { opacity: 0.4; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  .reset { flex: none; margin-left: auto; border: 0; background: none; padding: 6px 0; font-size: 14px; color: var(--good); text-decoration: underline; }
   .opts button { padding-inline: 8px !important; }
   .presets button, .opts button { border: 1px solid var(--dim); background: none; border-radius: 4px; padding: 8px 10px 6px; font-size: 14px; }
   button[aria-pressed='true'] { background: var(--sign) !important; color: var(--sign-ink); border-color: var(--sign-ink) !important; font-weight: 700; }
