@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { komootUrl } from './komoot';
   import { onMount, untrack } from 'svelte';
   import { loadData, type Dataset } from './data';
   import { CRITERIA, PRESETS, byId, toUnit, fromUnit, combine, matchAirports, matchUnit, labelOf, stayColumn, type Context, type Group, type Settings } from './criteria';
@@ -39,6 +40,7 @@
   let smooth = $state(true);
   let topo = $state(false);
   let trails = $state(false);
+  let komoot = $state('');
   /** `spot` is set when a small hexagon is meant instead of the whole region. */
   interface Target { i: number; spot: Spot | null }
   let picked = $state.raw<Target | null>(null);
@@ -63,6 +65,7 @@
       d = data;
       const m = new RegionMap(mapEl, data, pos, {
         hover: (i, spot, x, y) => (hover = { i, spot, x, y }), leave: () => (hover = null), pick: (i, spot) => (picked = { i, spot }),
+        view: (lat, lng, metres) => (komoot = komootUrl(lat, lng, metres)),
         detail: (t, state) => { if (t.length || tiles.length) tiles = t; detail = state; },
       });
       await m.ready;
@@ -277,6 +280,7 @@
           <label class="check"><input id="trails" type="checkbox" bind:checked={trails} /> Trails</label>
         {/if}
       </div>
+      {#if komoot}<a class="komoot" href={komoot} target="_blank" rel="noopener">Hikes in this view on Komoot</a>{/if}
     </div>
   </main>
 
@@ -348,6 +352,7 @@
   .load { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center; background: var(--soft); padding: 20px; }
   .load progress { width: 220px; accent-color: var(--good); }
   .legend { position: absolute; left: 12px; bottom: 12px; width: min(290px, calc(100% - 24px)); padding: 10px 12px 6px; background: var(--bg); border-radius: 4px; box-shadow: 0 1px 6px #0003; font-size: 14px; }
+  .legend .komoot { display: inline-block; padding: 4px 0; }
   .legend p { font-weight: 700; margin-bottom: 6px; }
   .ramp { height: 12px; border-radius: 2px; }
   .ends { display: flex; justify-content: space-between; margin-top: 3px; }

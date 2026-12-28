@@ -79,3 +79,15 @@ test('other sites are only contacted for the topo map and trails', async ({ app 
   await app.legend.getByLabel('Trails').check();
   await expect.poll(() => app.external.some((u) => u.includes('waymarkedtrails.org'))).toBe(true);
 });
+
+test('the Komoot link follows the map, and is only there once zoomed in', async ({ app, page }) => {
+  await app.startWith({ top: {} });
+  await app.open();
+  const link = page.getByRole('link', { name: 'Hikes in this view on Komoot' });
+  await expect(link).toHaveCount(0);
+  await app.sign('Hochspitz').click();
+  await expect(link).toHaveAttribute('href', /^https:\/\/www\.komoot\.com\/discover\/Location\/@46\.\d+,[78]\.\d+\/tours\?sport=hike&map=true&max_distance=\d+&pageNumber=1$/);
+  const before = (await link.getAttribute('href'))!, metres = (u: string) => Number(new URL(u).searchParams.get('max_distance'));
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => metres((await link.getAttribute('href'))!) / metres(before)).toBeCloseTo(0.5, 1);
+});

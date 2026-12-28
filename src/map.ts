@@ -21,6 +21,8 @@ export interface MapHandlers {
   hover(cell: number, spot: Spot | null, x: number, y: number): void;
   leave(): void;
   pick(cell: number, spot: Spot | null): void;
+  /** Middle of the map, and metres from there to the nearest edge. */
+  view(lat: number, lng: number, metres: number): void;
   /** Detail to draw: empty when zoomed out. */
   detail(tiles: Tile[], state: 'off' | 'loading' | 'on' | 'failed'): void;
 }
@@ -94,7 +96,9 @@ export class RegionMap {
     this.map.addControl(new AttributionControl({ compact: true, customAttribution: '© OpenStreetMap contributors, Overture Maps, Copernicus ERA5, GeoNames, Kontur, REDIAM (Junta de Andalucía)' }), 'bottom-right');
     this.map.once('load', () => el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
     this.ready = new Promise((ok) => this.map.once('style.load', () => { this.map.addLayer(this.heat, 'sea'); this.map.addLayer(this.fine, 'sea'); ok(); }));
-    this.map.on('moveend', () => this.refine());
+    this.map.on('moveend', () => { this.refine(); this.tellView(); });
+    this.map.on('resize', () => this.tellView());
+    this.map.once('load', () => this.tellView());
     this.map.on('mousemove', (e) => {
       const { cell, spot } = this.cellUnder(e.lngLat);
       this.map.getCanvas().style.cursor = cell >= 0 ? 'pointer' : '';
@@ -113,6 +117,11 @@ export class RegionMap {
   idOf(cell: number, spot: Spot | null) { return spot ? spot.tile.cells[spot.row] : cell >= 0 ? this.d.ids[cell] : null; }
 
   private asked = 0;
+  private tellView() {
+    const { clientWidth: w, clientHeight: h } = this.map.getContainer(), mid = this.map.unproject([w / 2, h / 2]);
+    this.on.view(mid.lat, mid.lng, mid.distanceTo(this.map.unproject(w < h ? [w, h / 2] : [w / 2, h])));
+  }
+
   /** Load and show the detail for the current view, or go back to whole regions. */
   private async refine() {
     const ask = ++this.asked;
