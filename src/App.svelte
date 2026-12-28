@@ -238,7 +238,7 @@
       <ul>
         <li><b>Mountains</b>: Terrain Tiles elevation model, sampled at roughly 100 m. Real slopes are locally steeper.</li>
         <li><b>Weather</b>: ERA5 reanalysis, 1990 to 2019 averages on a 28 km grid, corrected for altitude. Valleys and coasts can differ, and rain days run somewhat higher than station counts.</li>
-        <li><b>Walking network</b>: OpenStreetMap route relations (Dec 2026) on Overture Maps paths. It shows what volunteers have mapped, so thinly mapped countries score too low.</li>
+        <li><b>Walking network</b>: OpenStreetMap route relations (Dec 2026) on Overture Maps paths, plus the official trails of Andalusia’s nature areas (© REDIAM, Junta de Andalucía, CC BY 4.0). It shows what volunteers have mapped, so thinly mapped countries score too low.</li>
         <li><b>Towns</b>: Kontur population (2023) and GeoNames.</li>
         <li><b>Hotels and restaurants</b>: Overture Places (Dec 2026), with doubles, bakeries, ice cream shops and misfiled businesses taken out. What counts as a hotel is judged by name and category. Some mistakes remain.</li>
         <li><b>Flights</b>: OurAirports and Jonty’s airline-route-data. Many routes are seasonal, so check before booking.</li>

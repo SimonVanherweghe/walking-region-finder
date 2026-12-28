@@ -3,7 +3,7 @@ from concurrent.futures import ProcessPoolExecutor,ThreadPoolExecutor
 import h3.api.numpy_int as h3
 B='https://overturemaps-us-west-2.s3.amazonaws.com/'
 CL=['motorway','trunk','primary','secondary','tertiary','residential','living_street','unclassified','service','pedestrian','footway','steps','path','track','cycleway','bridleway','unknown','ferry']
-COL=['subtype','class','subclass','connectors.list.element.connector_id','connectors.list.element.at','sources.list.element.record_id','geometry','bbox.xmin','bbox.xmax','bbox.ymin','bbox.ymax']
+COL=['id','subtype','class','subclass','connectors.list.element.connector_id','connectors.list.element.at','sources.list.element.record_id','geometry','bbox.xmin','bbox.xmax','bbox.ymin','bbox.ymax']
 @nb.njit(cache=True)
 def lens(buf,off):
     n=len(off)-1;L=np.zeros(n,'f4');k=np.pi/180
@@ -65,11 +65,11 @@ class RF(io.RawIOBase):
 def pf(k):
     n=int(urllib.request.urlopen(urllib.request.Request(B+k,method='HEAD'),timeout=60).headers['Content-Length'])
     return pq.ParquetFile(pa.PythonFile(RF(B+k,n),'r'),pre_buffer=True)
-MS=NS=None
+MS=NS=SG=None
 def group(f,g):
-    global MS,NS
+    global MS,NS,SG
     if MS is None:
-        MS=np.load('out/marked.npy');NS=np.load('out/nodenet.npy')
+        MS=np.load('out/marked.npy');NS=np.load('out/nodenet.npy');SG=np.load('out/signed.npy') # official trails, see signed.py
     t=f.read_row_group(g,columns=COL,use_threads=False)
     bb=ch(t['bbox']);v=lambda n:pc.struct_field(bb,n).to_numpy(zero_copy_only=False).astype('f8')
     lon=(v('xmin')+v('xmax'))/2;lat=(v('ymin')+v('ymax'))/2
@@ -87,7 +87,7 @@ def group(f,g):
     def anyin(S):
         q=S[np.minimum(np.searchsorted(S,w),len(S)-1)]==w
         cs=np.concatenate([[0],np.cumsum(q)]);return cs[so[1:]]>cs[so[:-1]]
-    mk=anyin(MS);nn=anyin(NS)
+    ih=hsh(*raw(ch(pc.cast(t['id'],pa.string()))));mk=anyin(MS)|(SG[np.minimum(np.searchsorted(SG,ih),len(SG)-1)]==ih);nn=anyin(NS)
     c8=np.zeros(len(K),'u8');need=ok&(((K>=5)&(K<=16)&(K!=8)&(K!=16))|mk)
     c8[need]=[h3.latlng_to_cell(a,b,8) for a,b in zip(lat[need],lon[need])]
     side=np.isin(sb,['sidewalk','crosswalk','cycle_crossing'])

@@ -57,6 +57,7 @@ or it belongs to a known chain, or when Overture files it as a hotel and the nam
 | Terrain | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), zoom 10 |
 | Weather | ERA5 1990-2019 climatology from [WeatherBench 2](https://weatherbench2.readthedocs.io/) (Copernicus) |
 | Marked routes | OpenStreetMap planet, 21 Dec 2026 (ODbL) |
+| Official trails in the nature areas of Andalusia | [REDIAM, Junta de Andalucía](https://portalrediam.cica.es/geonetwork/srv/api/records/e6f9aac9-eadb-4cdf-888d-a04c68909f34), Oct 2026 (CC BY 4.0). `pipeline/signed.py` marks the mapped paths they follow |
 | Paths, roads, hotels, restaurants | [Overture Maps](https://overturemaps.org) 2026-12-16 |
 | Population | [Kontur Population](https://data.humdata.org/dataset/kontur-population-dataset) 2023, GeoNames |
 | Airports and airlines | [OurAirports](https://ourairports.com/data/), [airline-route-data](https://github.com/Jonty/airline-route-data) |

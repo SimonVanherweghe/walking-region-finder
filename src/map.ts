@@ -91,7 +91,7 @@ export class RegionMap {
     this.map.touchZoomRotate.disableRotation();
     this.map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     this.map.addControl(new ScaleControl(), 'bottom-right');
-    this.map.addControl(new AttributionControl({ compact: true, customAttribution: '© OpenStreetMap contributors, Overture Maps, Copernicus ERA5, GeoNames, Kontur' }), 'bottom-right');
+    this.map.addControl(new AttributionControl({ compact: true, customAttribution: '© OpenStreetMap contributors, Overture Maps, Copernicus ERA5, GeoNames, Kontur, REDIAM (Junta de Andalucía)' }), 'bottom-right');
     this.map.once('load', () => el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
     this.ready = new Promise((ok) => this.map.once('style.load', () => { this.map.addLayer(this.heat, 'sea'); this.map.addLayer(this.fine, 'sea'); ok(); }));
     this.map.on('moveend', () => this.refine());
