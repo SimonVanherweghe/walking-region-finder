@@ -11,6 +11,8 @@ npm run build    # type-check and build to dist/, host it anywhere
 npm test
 ```
 
+Live at https://simonvanherweghe.github.io/walking-region-finder/. Every push to `main` is tested and deployed by `.github/workflows/deploy.yml`.
+
 ## How the score works
 
 - Inside your range a layer scores 100. Outside it, the score fades to 0 over a quarter of the slider.
