@@ -4,3 +4,4 @@ dist-artifact
 pipeline/work
 test-results
 playwright-report
+__pycache__
