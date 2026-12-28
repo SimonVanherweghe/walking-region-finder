@@ -11,7 +11,7 @@ npm run build    # type-check and build to dist/, host it anywhere
 npm test
 ```
 
-Live at https://simonvanherweghe.github.io/walking-region-finder/. Every push to `main` is tested and deployed by `.github/workflows/deploy.yml`.
+Live at https://donebysimon.be/walking-region-finder/. Every push to `main` is tested and deployed by `.github/workflows/deploy.yml`.
 
 ## How the score works
 
