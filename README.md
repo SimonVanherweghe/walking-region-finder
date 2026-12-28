@@ -1,1 +1,50 @@
-# walking-region-finder
+# Walking region finder
+
+An interactive map of Europe that scores 27,372 hexagons (about 250 km² each) as walking regions.
+You switch layers on, set the range you like, and the map runs from red ("doesn't suit you") to teal ("suits you").
+It is a static front-end (Vite, Svelte 5, TypeScript, MapLibre GL). There is no server and no API key.
+
+```bash
+npm install
+npm run dev      # development
+npm run build    # type-check and build to dist/, host it anywhere
+npm test
+```
+
+## How the score works
+
+- Inside your range a layer scores 100. Outside it, the score fades to 0 over a quarter of the slider.
+- The heatmap is the average of all layers that are on, weighted 1, 2 or 3 (low, normal, high).
+- "Must have" removes regions outside the range altogether.
+
+**Loops** count how many independent circuits the path graph contains (edges - nodes + connected parts), per 100 km².
+One long-distance trail scores 0. Every extra link between trails adds one. Paths in built-up areas are left out
+unless they are part of a marked route.
+
+**Drive times** are shortest paths over the real road network (motorway to tertiary, plus ferries) from every airport with
+scheduled flights, up to 4 hours. All airports in reach are stored per hexagon, so the airline and origin filters give the
+nearest airport that actually matches.
+
+## Data
+
+| Layer | Source |
+| --- | --- |
+| Terrain | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), zoom 10 |
+| Weather | ERA5 1990-2019 climatology from [WeatherBench 2](https://weatherbench2.readthedocs.io/) (Copernicus) |
+| Marked routes | OpenStreetMap planet, 21 Dec 2026 (ODbL) |
+| Paths, roads, hotels, restaurants | [Overture Maps](https://overturemaps.org) 2026-12-16 |
+| Population | [Kontur Population](https://data.humdata.org/dataset/kontur-population-dataset) 2023, GeoNames |
+| Airports and airlines | [OurAirports](https://ourairports.com/data/), [airline-route-data](https://github.com/Jonty/airline-route-data) |
+| Coastlines | Natural Earth |
+
+Estimates to know about:
+
+- Sun hours come from day length and cloud cover (FAO-24 table). Rain days of 1 mm or more are fitted from the ERA5 wet-day statistics and run higher than station counts.
+- Temperatures are corrected to the hexagon's mean altitude with 6 °C per km.
+- Slope is measured at roughly 100 m resolution.
+- Drive times ignore traffic.
+
+`pipeline/run.sh` rebuilds everything in `public/data`. The release dates are set in `pipeline/idx.py`, `osmrel.py` and `assemble.py`;
+Overture only keeps recent releases online, so update that one first.
+
+The "Topo map" and "Trails" switches load tiles from OpenTopoMap and Waymarked Trails, which are run by volunteers. For a busy public site, use your own tile provider.

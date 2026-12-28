@@ -1,0 +1,28 @@
+@import '@fontsource-variable/overpass/wght.css';
+
+/* Swiss hiking signpost: yellow plates, black lettering. */
+:root {
+  color-scheme: light dark;
+  --sign: #ffd21f;
+  --sign-ink: #15160f;
+  --bg: light-dark(#ffffff, #1a1c19);
+  --soft: light-dark(#f1f1ec, #262925);
+  --ink: light-dark(#17190f, #f1f2ea);
+  --dim: light-dark(#5a5e53, #aab0a1);
+  --line: light-dark(#d9dad1, #3a3e37);
+  --good: light-dark(#066a66, #6cc4b6);
+  --map: light;
+}
+@media (prefers-color-scheme: dark) { :root { --map: dark; } }
+:root[data-theme='light'] { color-scheme: light; --map: light; }
+:root[data-theme='dark'] { color-scheme: dark; --map: dark; }
+
+* { box-sizing: border-box; min-width: 0; }
+html, body, #app { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 'Overpass Variable', 'Overpass', system-ui, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid light-dark(#0a5a9c, #8cc4ff); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-scale { color: #17190f; font-family: inherit; }

@@ -1,0 +1,10 @@
+h3
+numpy
+pyarrow
+numcodecs
+pillow
+scipy
+numba
+shapely
+fsspec
+aiohttp
