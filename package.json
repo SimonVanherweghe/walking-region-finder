@@ -8,7 +8,8 @@
     "build": "svelte-check --threshold error && vite build",
     "build:artifact": "vite build --mode artifact --outDir dist-artifact",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run src",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "^6.0.1",
@@ -16,6 +17,7 @@
     "maplibre-gl": "^6.23.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tsconfig/svelte": "^5.0.9",

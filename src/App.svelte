@@ -266,7 +266,8 @@
   .months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 6px 0; }
   .months button { border: 1px solid var(--line); background: var(--soft); border-radius: 4px; height: 36px; padding: 2px 0 0; font-size: 14px; }
   .layer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
-  .switch { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+  /* Positioned, so the invisible checkbox stays inside the scrolling sidebar and focusing it cannot scroll the page. */
+  .switch { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
   .switch input { position: absolute; opacity: 0; width: 38px; height: 22px; margin: 0; }
   .knob { flex: none; width: 38px; height: 22px; border-radius: 11px; background: light-dark(#b9bcb0, #50554c); position: relative; }
   .knob::after { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 16px; border-radius: 50%; background: #fff; transition: transform 0.12s; }

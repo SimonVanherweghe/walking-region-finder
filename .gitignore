@@ -2,3 +2,5 @@ node_modules
 dist
 dist-artifact
 pipeline/work
+test-results
+playwright-report

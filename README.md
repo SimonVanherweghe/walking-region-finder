@@ -8,7 +8,8 @@ It is a static front-end (Vite, Svelte 5, TypeScript, MapLibre GL). There is no 
 npm install
 npm run dev      # development
 npm run build    # type-check and build to dist/, host it anywhere
-npm test
+npm test         # unit tests
+npm run test:e2e # browser tests (first time: npx playwright install chromium)
 ```
 
 Live at https://donebysimon.be/walking-region-finder/. Every push to `main` is tested and deployed by `.github/workflows/deploy.yml`.
