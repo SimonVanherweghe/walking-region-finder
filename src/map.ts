@@ -2,6 +2,7 @@ import { Map as MlMap, NavigationControl, ScaleControl, AttributionControl, setW
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { latLngToCell, cellToBoundary } from 'h3-js';
 import type { Dataset } from './data';
+import type { Place } from './places';
 import { FINE_ZOOM, FineStore, regionOf, spotAt, type Spot, type Tile } from './fine';
 import { HeatLayer } from './heatLayer';
 
@@ -51,6 +52,7 @@ export class RegionMap {
         towns: { type: 'geojson', data: fc(t.n.map((n, i) => ({ type: 'Feature', properties: { n, p: t.p[i] }, geometry: { type: 'Point', coordinates: [t.x[i], t.y[i]] } })).filter((f) => f.properties.p >= 20000) as GeoJSON.Feature[]) },
         airports: { type: 'geojson', data: fc([]) },
         sel: { type: 'geojson', data: fc([]) },
+        places: { type: 'geojson', data: fc([]) },
         hover: { type: 'geojson', data: fc([]) },
         ...(ONLINE && {
           topo: { type: 'raster', tileSize: 256, maxzoom: 17, tiles: ['a', 'b', 'c'].map((s) => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), attribution: '© <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)' },
@@ -70,6 +72,7 @@ export class RegionMap {
         { id: 'hover', type: 'line', source: 'hover', paint: { 'line-color': c.ink, 'line-width': 1.5 } },
         { id: 'sel-c', type: 'line', source: 'sel', paint: { 'line-color': '#15160f', 'line-width': 6 } },
         { id: 'sel', type: 'line', source: 'sel', paint: { 'line-color': '#ffd21f', 'line-width': 3 } },
+        { id: 'places', type: 'circle', source: 'places', minzoom: 7, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 1.6, 10, 3.5, 14, 6], 'circle-color': ['match', ['get', 'g'], 'food', '#d9730d', '#1d4f91'], 'circle-stroke-color': '#fff', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 7, 0.4, 10, 1.2] } },
         {
           id: 'towns', type: 'symbol', source: 'towns',
           filter: ['>=', ['get', 'p'], ['step', ['zoom'], 900000, 5, 250000, 6, 90000, 7, 20000]],
@@ -135,6 +138,12 @@ export class RegionMap {
     const f: GeoJSON.Feature[] = [];
     if (ok) ok.forEach((v, i) => { if (v) f.push({ type: 'Feature', properties: { n: a.iata[i], r: a.routes[i].length }, geometry: { type: 'Point', coordinates: [a.x[i], a.y[i]] } }); });
     (this.map.getSource('airports') as GeoJSONSource | undefined)?.setData(fc(f));
+  }
+
+  /** Dots for the hotels and restaurants of whatever is open; hotels on top. */
+  showPlaces(p: Place[]) {
+    const f = [...p].sort((a, b) => a.group.localeCompare(b.group)).map((x): GeoJSON.Feature => ({ type: 'Feature', properties: { g: x.group }, geometry: { type: 'Point', coordinates: [x.lng, x.lat] } }));
+    (this.map.getSource('places') as GeoJSONSource | undefined)?.setData(fc(f));
   }
 
   fly(lng: number, lat: number) {

@@ -38,8 +38,14 @@ H3 resolution 3 cell) that load only for the area in view.
 
 - Height, steepness and drive time are those of the small hexagon itself. Temperature is corrected for its altitude.
 - Loops and people are counted over the hexagon and its six neighbours, so a loop does not have to fit in 5 km².
-- Hotels, restaurants and the valley-to-summit climb look about 9 km around, scaled to region size, so the sliders mean the same at every zoom level.
+- Hotels, restaurants and the valley-to-summit climb look 9 km around: a circle about as large as a region, so the sliders mean the same at every zoom level.
 - Sun and rain have no finer detail: the source grid is 28 km.
+
+## Hotels and restaurants
+
+Opening a region or hexagon loads the names behind the counts (`public/data/places`, one file per H3 resolution 4 cell).
+`pipeline/stays.py` drops listings Overture is less than 60% sure about, bakeries, sweet shops and misfiled businesses, and merges
+doubles: names that match apart from words like "hotel", close together (further apart when the name is rare). Some mistakes remain.
 
 ## Data
 

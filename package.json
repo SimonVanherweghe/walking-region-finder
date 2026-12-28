@@ -8,7 +8,7 @@
     "build": "svelte-check --threshold error && vite build",
     "build:artifact": "vite build --mode artifact --outDir dist-artifact",
     "preview": "vite preview",
-    "test": "vitest run src",
+    "test": "vitest run src test",
     "test:e2e": "playwright test"
   },
   "dependencies": {

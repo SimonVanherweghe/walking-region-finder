@@ -1,9 +1,10 @@
-import { cellToLatLng, cellToParent } from 'h3-js';
+import { cellToCenterChild, cellToLatLng, cellToParent } from 'h3-js';
 import { describe, expect, it } from 'vitest';
 import { CELLS_PER_PLACE, PLACES, mockWorld } from '../test/mockWorld';
 import { PRESETS, byId, combine, hm, matchAirports, toUnit, type Context } from './criteria';
 import { makeDataset } from './data';
 import { fineValues, readTile, regionOf, spotAt } from './fine';
+import { filesFor, pick } from './places';
 import { rampColor, rampInk, rampTexture } from './ramp';
 import { neighbours, topRegions } from './regions';
 
@@ -74,6 +75,23 @@ describe('detail', () => {
     expect(at('drive', { airlines: [1] })).toBe(210);
   });
   it('refuses a file that does not fit', () => expect(() => readTile(d, tile.id, tile.regions, new ArrayBuffer(tile.cells.length * 25))).toThrow('does not fit'));
+});
+
+describe('places', () => {
+  const list = (cell: string, small: boolean) => pick(filesFor(d, cell, small).map((f) => w.placeFiles[f]), w.meta.places.kinds, cell, small);
+  const region = d.ids[centre('hills')];
+  it('lists exactly what the counts say, for a region and around a small hexagon', () => {
+    for (const p of [list(region, false), list(cellToCenterChild(region, 7), true)]) {
+      expect(p.filter((x) => x.group === 'hotels')).toHaveLength(PLACES.hills.hotels);
+      expect(p.filter((x) => x.group === 'food')).toHaveLength(PLACES.hills.food);
+    }
+  });
+  it('sorts by distance and knows what is inside the hexagon', () => {
+    const p = list(cellToCenterChild(region, 7), true);
+    expect(p[0].here).toBe(true);
+    expect(p.filter((x) => x.here && x.group === 'hotels')).toHaveLength(8);
+    for (let i = 1; i < p.length; i++) expect(p[i].km).toBeGreaterThanOrEqual(p[i - 1].km);
+  });
 });
 
 describe('formatting', () => {

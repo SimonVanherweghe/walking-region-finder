@@ -1,6 +1,6 @@
 // A tiny fictional Europe in the same file format as public/data.
 // Five regions of seven hexagons; each one is the perfect match for one of the presets.
-import { cellToParent, gridDisk, latLngToCell } from 'h3-js';
+import { cellToChildren, cellToLatLng, cellToParent, gridDisk, latLngToCell } from 'h3-js';
 
 export interface Place {
   name: string; country: string; lat: number; lng: number;
@@ -111,9 +111,20 @@ export function mockWorld() {
     for (const x of parts) { all.set(x, o); o += x.length; }
     fine[tile] = all;
   }
+  // The hotels and restaurants of the middle region of each place, spread over its 7 middle hexagons.
+  const placeFiles: Record<string, { n: string[]; k: number[]; x: number[]; y: number[] }> = {};
+  for (const { id } of cells) placeFiles[cellToParent(id, 4)] ??= { n: [], k: [], x: [], y: [] };
+  for (const p of places) {
+    const spots = cellToChildren(latLngToCell(p.lat, p.lng, 5), 7).sort().slice(0, 7);
+    for (const [kind, count, word] of [[0, p.hotels, 'Hotel'], [1, p.food, 'Café']] as const) for (let j = 0; j < count; j++) {
+      const c = spots[j % 7], f = placeFiles[cellToParent(c, 4)], [y, x] = cellToLatLng(c);
+      f.n.push(`${word} ${p.name} ${j + 1}`); f.k.push(kind); f.x.push(Math.round(x * 1e4)); f.y.push(Math.round(y * 1e4));
+    }
+  }
   return {
     fine,
-    meta: { fine: { columns: fineCols as [string, string, number][] }, count: cells.length, columns, scale, countries, relief: [[-31, 71], [45, 71], [45, 27], [-31, 27]] as [number, number][], released: { overture: 'mock', osm: 'mock' } },
+    placeFiles,
+    meta: { places: { kinds: [['Hotel', 'hotels'], ['Restaurant', 'food']] as [string, 'hotels' | 'food'][] },  fine: { columns: fineCols as [string, string, number][] }, count: cells.length, columns, scale, countries, relief: [[-31, 71], [45, 71], [45, 27], [-31, 27]] as [number, number][], released: { overture: 'mock', osm: 'mock' } },
     airports: structuredClone(airports),
     towns: { n: places.map((p) => p.name), c: 'BECHESNLNO', p: places.map((p) => p.bigtown), x: places.map((p) => p.lng), y: places.map((p) => p.lat) },
     geo: { type: 'FeatureCollection' as const, features: [] },

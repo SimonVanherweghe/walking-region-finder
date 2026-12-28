@@ -10,6 +10,8 @@ export interface Criterion {
   /** Slider domain, in real units. Values beyond the ends count as "or more" / "or less". */
   min: number;
   max: number;
+  /** Zoomed in, the value covers this wider area instead of the small hexagon alone. */
+  near?: string;
   /** `log` gives small numbers more room on the slider. */
   curve: 'linear' | 'log';
   format(v: number): string;
@@ -51,7 +53,7 @@ export const hm = (min: number) => (min < 60 ? `${Math.round(min)} min` : `${Mat
 export const CRITERIA: Criterion[] = [
   { id: 'top', group: 'Mountains', label: 'Summit height', help: 'Altitude of the highest ground in the region (99th percentile).', min: 0, max: 3500, curve: 'linear', format: (v) => `${int(v)} m`, values: col('top') },
   { id: 'slope', group: 'Mountains', label: 'Steepness', help: 'Average slope of the terrain. 2° is gently rolling, 10° is hilly, 20° and up is alpine.', min: 0, max: 35, curve: 'linear', format: (v) => `${v.toFixed(v < 10 ? 1 : 0)}°`, values: col('slope') },
-  { id: 'relief', group: 'Mountains', label: 'Valley-to-summit climb', help: 'Height difference between the valley floors and the summits.', min: 0, max: 2500, curve: 'linear', format: (v) => `${int(v)} m`, values: col('relief') },
+  { id: 'relief', group: 'Mountains', label: 'Valley-to-summit climb', help: 'Height difference between the valley floors and the summits.', near: 'within 9 km', min: 0, max: 2500, curve: 'linear', format: (v) => `${int(v)} m`, values: col('relief') },
   { id: 'temp', group: 'Weather', label: 'Average temperature', help: 'Day-and-night average over the months you picked, at the region’s mean altitude.', min: -10, max: 32, curve: 'linear', format: (v) => `${v.toFixed(0)} °C`, values: monthly('t'), needs: 'months' },
   { id: 'sun', group: 'Weather', label: 'Sun hours per day', help: 'Estimated from day length and average daytime cloud cover.', min: 0, max: 14, curve: 'linear', format: (v) => `${v.toFixed(1)} h`, values: monthly('s'), needs: 'months' },
   { id: 'rain', group: 'Weather', label: 'Rain days per month', help: 'Days with at least 1 mm of rain or snow.', min: 0, max: 25, curve: 'linear', format: (v) => v.toFixed(0), values: monthly('r'), needs: 'months' },
@@ -60,8 +62,8 @@ export const CRITERIA: Criterion[] = [
   { id: 'nodeloops', group: 'Walking network', label: 'Numbered-node loops', help: 'Loops on node networks such as the Belgian and Dutch “wandelknooppunten”, per 100 km².', min: 0, max: 200, curve: 'log', format: (v) => sig(v), values: col('nodeloops') },
   { id: 'popden', group: 'Towns', label: 'People per km²', help: 'How busy or empty the region itself is.', min: 0, max: 5000, curve: 'log', format: (v) => sig(v), values: col('popden') },
   { id: 'bigtown', group: 'Towns', label: 'Biggest town within 25 km', help: 'Population of the largest town or city within 25 km of the region’s centre.', min: 0, max: 3_000_000, curve: 'log', format: (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1000 ? `${int(v / 1000)}k` : int(v)), values: col('bigtown') },
-  { id: 'hotels', group: 'Stay and eat', label: 'Hotels', help: 'Hotels, inns, guest houses, B&Bs, hostels and lodges in the region.', min: 0, max: 500, curve: 'log', format: int, values: col('hotels') },
-  { id: 'food', group: 'Stay and eat', label: 'Restaurants', help: 'Restaurants and casual eateries in the region.', min: 0, max: 2000, curve: 'log', format: int, values: col('food') },
+  { id: 'hotels', group: 'Stay and eat', label: 'Hotels', help: 'Hotels, guest houses, B&Bs, hostels and some holiday homes in the region. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 500, curve: 'log', format: int, values: col('hotels') },
+  { id: 'food', group: 'Stay and eat', label: 'Restaurants', help: 'Restaurants, cafés and bars that serve food, in the region. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 2000, curve: 'log', format: int, values: col('food') },
   { id: 'drive', group: 'Getting there', label: 'Drive from the airport', help: 'Drive time from the nearest airport that matches your flight filters. Estimated without traffic.', min: 0, max: 240, curve: 'linear', format: hm, values: driveMinutes, needs: 'airports' },
 ];
 export const byId = Object.fromEntries(CRITERIA.map((c) => [c.id, c])) as Record<string, Criterion>;
@@ -142,16 +144,16 @@ const base = (): Settings => Object.fromEntries([
   u('temp', 12, 21, 2, false), u('sun', 7, null, 2, false), u('rain', null, 9, 2, false),
   u('markloops', 15, null, 2, false), u('pathloops', 100, null, 2, false), u('nodeloops', 10, null, 2, false),
   u('popden', 5, 100, 1, false), u('bigtown', 5000, 100000, 1, false),
-  u('hotels', 15, null, 2, false), u('food', 25, null, 1, false), u('drive', null, 90, 2, false),
+  u('hotels', 11, null, 2, false), u('food', 17, null, 1, false), u('drive', null, 90, 2, false),
 ]);
 export interface Preset { id: string; label: string; months: number[]; settings: Settings }
 const preset = (id: string, label: string, months: number[], ...on: [string, Setting][]): Preset =>
   ({ id, label, months, settings: { ...base(), ...Object.fromEntries(on) } });
 
 export const PRESETS: Preset[] = [
-  preset('hills', 'Rolling hills', [4, 5, 8], u('top', 350, 1300), u('slope', 4, 12), u('temp', 12, 20), u('sun', 6, null, 1), u('rain', null, 10, 1), u('markloops', 15, null, 3), u('hotels', 15, null), u('drive', null, 90)),
-  preset('alpine', 'High mountains', [6, 7], u('top', 2300, null, 3), u('slope', 17, null), u('rain', null, 13, 1), u('markloops', 8, null, 3), u('hotels', 15, null, 1), u('drive', null, 150)),
-  preset('winter', 'Winter sun', [11, 0, 1], u('temp', 11, 22, 3), u('sun', 5, null), u('rain', null, 8), u('top', 300, null, 1), u('markloops', 2, null), u('hotels', 10, null, 1), u('drive', null, 90)),
-  preset('flat', 'Flat and easy', [3, 4, 5], u('slope', null, 3.5, 3), u('markloops', 20, null, 3), u('rain', null, 10, 1), u('food', 25, null), u('drive', null, 75, 1)),
+  preset('hills', 'Rolling hills', [4, 5, 8], u('top', 350, 1300), u('slope', 4, 12), u('temp', 12, 20), u('sun', 6, null, 1), u('rain', null, 10, 1), u('markloops', 15, null, 3), u('hotels', 11, null), u('drive', null, 90)),
+  preset('alpine', 'High mountains', [6, 7], u('top', 2300, null, 3), u('slope', 17, null), u('rain', null, 13, 1), u('markloops', 8, null, 3), u('hotels', 11, null, 1), u('drive', null, 150)),
+  preset('winter', 'Winter sun', [11, 0, 1], u('temp', 11, 22, 3), u('sun', 5, null), u('rain', null, 8), u('top', 300, null, 1), u('markloops', 2, null), u('hotels', 7, null, 1), u('drive', null, 90)),
+  preset('flat', 'Flat and easy', [3, 4, 5], u('slope', null, 3.5, 3), u('markloops', 20, null, 3), u('rain', null, 10, 1), u('food', 17, null), u('drive', null, 75, 1)),
   preset('quiet', 'Far from the crowds', [5, 6, 7], u('popden', null, 15, 3), u('bigtown', null, 15000), u('pathloops', 40, null), u('top', 500, null), u('temp', 11, 22, 1)),
 ];

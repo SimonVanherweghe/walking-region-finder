@@ -237,11 +237,11 @@
         <li><b>Weather</b>: ERA5 reanalysis, 1990 to 2019 averages on a 28 km grid, corrected for altitude. Valleys and coasts can differ, and rain days run somewhat higher than station counts.</li>
         <li><b>Walking network</b>: OpenStreetMap route relations (Dec 2026) on Overture Maps paths. It shows what volunteers have mapped, so thinly mapped countries score too low.</li>
         <li><b>Towns</b>: Kontur population (2023) and GeoNames.</li>
-        <li><b>Hotels and restaurants</b>: Overture Places (Dec 2026).</li>
+        <li><b>Hotels and restaurants</b>: Overture Places (Dec 2026), with doubles, bakeries, ice cream shops and misfiled businesses taken out. Some mistakes remain.</li>
         <li><b>Flights</b>: OurAirports and Jonty’s airline-route-data. Many routes are seasonal, so check before booking.</li>
         <li><b>Drive times</b>: shortest path over the Overture road network at typical speeds, ferries included.</li>
       </ul>
-      <p>Zoomed out, each hexagon is about 250 km². Zoomed in it is about 5 km², where loops are counted within about 3.5 km, and hotels, restaurants and the valley-to-summit climb within about 9 km. Sun and rain have no finer detail. Russia, Belarus and Ukraine are not covered.</p>
+      <p>Zoomed out, each hexagon is about 250 km². Zoomed in it is about 5 km², where loops are counted within about 3.5 km, and hotels, restaurants and the valley-to-summit climb within 9 km: a circle about as large as a region. Sun and rain have no finer detail. Russia, Belarus and Ukraine are not covered.</p>
     </details>
   </aside>
 
@@ -257,7 +257,7 @@
           {#each solo ? [solo] : onIds as k (k)}
             {@const m = matchUnit(tip.units[k], settings[k].lo, settings[k].hi)}
             {@const v = tip.values[k]}
-            <li><i style:background={rampColor(m)}></i>{byId[k].label}<span class="num">{Number.isNaN(v) ? 'none in 4 h' : byId[k].format(v)}</span></li>
+            <li><i style:background={rampColor(m)}></i><em>{byId[k].label}{hover.spot && byId[k].near ? ` ${byId[k].near}` : ''}</em><span class="num">{Number.isNaN(v) ? 'none in 4 h' : byId[k].format(v)}</span></li>
           {/each}
         </ul>
       </div>
@@ -279,7 +279,7 @@
 
   <aside class="results">
     {#if d && picked && facts}
-      <RegionDetail {d} cell={picked.i} spot={picked.spot} score={facts.score} {ctx} {settings} values={facts.values} units={facts.units} onclose={() => (picked = null)} onregion={() => (picked = { i: picked!.i, spot: null })} />
+      <RegionDetail {d} cell={picked.i} spot={picked.spot} score={facts.score} {ctx} {settings} values={facts.values} units={facts.units} onclose={() => (picked = null)} onplaces={(p) => map?.showPlaces(p)} onregion={() => (picked = { i: picked!.i, spot: null })} />
     {:else}
       <section class="best">
         <h2>Best matches</h2>
@@ -356,6 +356,7 @@
   .tip ul { list-style: none; margin: 5px 0 0; padding: 0; }
   .tip li { display: flex; align-items: center; gap: 7px; }
   .tip li i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+  .tip li em { font-style: normal; }
   .tip li span { margin-left: auto; white-space: nowrap; }
 
   .best { padding: 16px; }

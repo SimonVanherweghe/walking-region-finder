@@ -26,6 +26,10 @@ export class App {
         const t = w.fine[f.replace('.bin', '')];
         return t ? r.fulfill({ body: gzipSync(t), contentType: 'application/octet-stream' }) : r.fulfill({ status: 404 });
       }
+      if (r.request().url().includes('/data/places/')) {
+        const t = w.placeFiles[f.replace('.bin', '')];
+        return t ? r.fulfill({ body: gzipSync(JSON.stringify(t)), contentType: 'application/octet-stream' }) : r.fulfill({ status: 404 });
+      }
       if (f === 'relief.webp') return r.fulfill({ body: PIXEL, contentType: 'image/png' });
       return f in files ? r.fulfill({ json: files[f] }) : r.abort();
     });

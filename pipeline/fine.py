@@ -26,9 +26,9 @@ print('terrain',time.time()-t,flush=True)
 F=[('top',top,'<u2',1),('mean',mean,'<u2',1),('slope',slope,'<u2',.01),('relief',rel,'<u2',1)]
 a1=np.maximum(near(area,nb1),10);O=np.load('out/net7.npy')
 for k,nm in enumerate(('pathloops','markloops','nodeloops')):F.append((nm,O[:,k]/a1*100,'<u2',.1))
-# hotels and restaurants within about 9 km, scaled to the size of a region so the slider means the same
-p=np.load('out/places.npz');ix=finegrid.index(ids,p['c7'])
-for k,nm in((1,'hotels'),(3,'food')):F.append((nm,near(np.bincount(ix[(p['k']==k)&(ix>=0)],minlength=N).astype('f8'),nb3)*CH/37,'<u2',1))
+# hotels and restaurants within 9 km: a circle as large as an average region, so the slider means the same
+Q=np.load('out/near7.npy')
+for k,nm in enumerate(('hotels','food')):F.append((nm,Q[:,k],'<u2',1))
 # population: Kontur's 400 m hexagons
 pop=np.zeros(N);cur=sqlite3.connect('dl/k8').execute('select h3,population from population')
 while r:=cur.fetchmany(1_000_000):
@@ -53,4 +53,5 @@ for q in np.unique(par):
     b+=b''.join(D[apidx[apoff[i]:apoff[i+1]].astype(int),i].tobytes() for i in w)
     z=gzip.compress(b,9,mtime=0);size+=len(z);open(f'{d_}/{h3.int_to_str(int(q))}.bin','wb').write(z)
 M['fine']={'columns':[[n,TY[x.dtype.str if x.dtype.itemsize>1 else 'u1'],s] for n,x,s in cols]}
+M['places']={'kinds':json.load(open('out/kinds.json'))}
 json.dump(M,open(OUT+'meta.json','w'),separators=(',',':'));print(len(np.unique(par)),'files',size/1e6,'MB',time.time()-t)

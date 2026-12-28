@@ -1,9 +1,9 @@
 import { expect, test, type App } from './fixtures';
 
-/** Colour in the middle of the map, where the opened region is. */
+/** Colour in the middle of the map, where the opened region is, between the hotel dots and the outline. */
 async function colour(app: App) {
   const { x, y } = await app.mapCentre();
-  const png = (await app.page.screenshot({ clip: { x: x - 2, y: y - 2, width: 4, height: 4 } })).toString('base64');
+  const png = (await app.page.screenshot({ clip: { x: x + 17, y: y + 8, width: 4, height: 4 } })).toString('base64');
   return app.page.evaluate(async (b64) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const c = new OffscreenCanvas(4, 4).getContext('2d')!;

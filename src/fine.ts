@@ -22,7 +22,7 @@ export interface Tile {
 export interface Spot { tile: Tile; row: number }
 export const regionOf = (s: Spot) => s.tile.regions[Math.floor(s.row / PER_REGION)];
 
-async function unzip(r: Response): Promise<ArrayBuffer> {
+export async function unzip(r: Response): Promise<ArrayBuffer> {
   const b = await r.arrayBuffer(), head = new Uint8Array(b, 0, 2);
   // some servers unpack it on the way
   if (head[0] !== 0x1f || head[1] !== 0x8b) return b;

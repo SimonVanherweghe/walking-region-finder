@@ -18,6 +18,7 @@ py idx theme=transportation/type=segment theme=places/type=place     # which par
 py osmrel & py wx & py dem & for _ in 1 2 3; do wait -n; done        # marked routes, climate, terrain
 py seg                                                               # every road and path segment
 py places
+py stays                                                             # clean, count and list hotels and restaurants
 py agg                                                               # trail density and loops
 py road                                                              # drive times from airports
 py geo

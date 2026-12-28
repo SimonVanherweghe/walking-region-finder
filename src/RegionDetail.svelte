@@ -1,12 +1,15 @@
 <script lang="ts">
   import { cellToLatLng } from 'h3-js';
   import { CRITERIA, matchUnit, matchAirports, routeMatches, hm, int, type Context, type Settings } from './criteria';
+  import PlaceList from './PlaceList.svelte';
+  import { placesAt, type Place } from './places';
+  import { onDestroy } from 'svelte';
   import { rampColor, rampInk } from './ramp';
   import type { Dataset } from './data';
   import { cooler, minutesTo, type Spot } from './fine';
-  let { d, cell, spot, score, ctx, settings, values, units, onclose, onregion }: {
+  let { d, cell, spot, score, ctx, settings, values, units, onclose, onregion, onplaces }: {
     d: Dataset; cell: number; spot: Spot | null; score: number; ctx: Context; settings: Settings;
-    values: Record<string, number>; units: Record<string, number>; onclose: () => void; onregion: () => void;
+    values: Record<string, number>; units: Record<string, number>; onclose: () => void; onregion: () => void; onplaces: (p: Place[]) => void;
   } = $props();
   const MONTHS = 'JFMAMJJASOND';
   const ll = $derived(cellToLatLng(spot ? spot.tile.cells[spot.row] : d.ids[cell]));
@@ -39,6 +42,15 @@
     ['Campsites', int(d.get('camps', cell))],
     ...(town < 65535 ? [['Biggest town nearby', `${d.towns.n[town]} (${int(d.towns.p[town])})`]] : []),
   ]);
+  const id = $derived(spot ? spot.tile.cells[spot.row] : d.ids[cell]);
+  let places = $state.raw<Place[] | null>(null);
+  let failed = $state(false);
+  $effect(() => {
+    const now = id;
+    places = null; failed = false; onplaces([]);
+    if (d.meta.places) placesAt(d, now, !!spot).then((p) => { if (now === id) { places = p; onplaces(p); } }, () => { if (now === id) failed = true; });
+  });
+  onDestroy(() => onplaces([]));
   const at = $derived(`11/${ll[0].toFixed(4)}/${ll[1].toFixed(4)}`);
 </script>
 
@@ -60,7 +72,7 @@
       {@const v = values[c.id]}
       {@const m = matchUnit(units[c.id], settings[c.id].lo, settings[c.id].hi)}
       <li class:off={!settings[c.id].on}>
-        <span>{c.label}</span><span class="num">{Number.isNaN(v) ? 'none in 4 h' : c.format(v)}</span>
+        <span>{c.label}{spot && c.near ? ` ${c.near}` : ''}</span><span class="num">{Number.isNaN(v) ? 'none in 4 h' : c.format(v)}</span>
         {#if settings[c.id].on}<i style:background={rampColor(m)} style:color={rampInk(m)} class="num">{Math.round(m * 100)}</i>{:else}<i class="none">off</i>{/if}
       </li>
     {/each}
@@ -90,6 +102,12 @@
     <p class="dim">No airport within a 4-hour drive matches your flight filters.</p>
   {/each}
 
+  {#if d.meta.places}
+    {#if places}
+      {#key id}<PlaceList group="hotels" {places} small={!!spot} /><PlaceList group="food" {places} small={!!spot} />{/key}
+    {:else}<p class="dim places" role="status">{failed ? 'The hotels and restaurants could not be loaded.' : 'Loading hotels and restaurants'}</p>{/if}
+  {/if}
+
   <h3>{spot ? 'More about the region around it' : 'More about this region'}</h3>
   <dl>{#each facts as [k, v] (k)}<div><dt>{k}</dt><dd class="num">{v}</dd></div>{/each}</dl>
   <p class="links">
@@ -106,6 +124,7 @@
   h3 { font-size: 16px; margin: 22px 0 6px; }
   header p, .dim { color: var(--dim); }
   header button { flex: none; border: 1px solid var(--dim); background: none; border-radius: 4px; height: 40px; padding: 0 12px; font-size: 14px; }
+  .places { margin-top: 22px; }
   .spot { margin-top: 8px; font-size: 15px; }
   .spot button { border: 0; background: none; padding: 6px 0; color: var(--good); text-decoration: underline; }
   .score { margin-top: 10px; display: flex; align-items: center; gap: 10px; }

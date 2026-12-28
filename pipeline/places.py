@@ -1,22 +1,30 @@
+# every place to stay or eat in the Overture files, as they are; stays.py cleans them
 import json,sys,time,numpy as np;sys.path.insert(0,'..')
 from seg import pf
-import pyarrow as pa,pyarrow.compute as pc,h3.api.numpy_int as h3
+import pyarrow as pa,pyarrow.compute as pc,pyarrow.parquet as pq
 from concurrent.futures import ProcessPoolExecutor,ThreadPoolExecutor
 LOD=['hotel','motel','inn','bed_and_breakfast','guest_house','hostel','lodge','lodging','resort','beach_resort','country_house']
 def one(a):
-    k,g=a;t=pf(k).read_row_group(g,columns=['basic_category','taxonomy.primary','confidence','operating_status','bbox.xmin','bbox.ymin'],use_threads=False)
-    b=pc.fill_null(pc.cast(t['basic_category'],pa.string()),'');p=pc.fill_null(pc.cast(pc.struct_field(t['taxonomy'],'primary'),pa.string()),'')
-    s=pc.fill_null(pc.cast(t['operating_status'],pa.string()),'open')
-    ok=pc.and_(pc.greater_equal(t['confidence'],.5),pc.not_equal(s,'permanently_closed')).to_numpy()
-    h=pc.is_in(p,pa.array(LOD)).to_numpy();c=pc.equal(p,'campground').to_numpy();r=pc.is_in(b,pa.array(['restaurant','casual_eatery'])).to_numpy()
-    bb=t['bbox'].combine_chunks();x=pc.struct_field(bb,'xmin').to_numpy(zero_copy_only=False);y=pc.struct_field(bb,'ymin').to_numpy(zero_copy_only=False)
-    kind=np.where(h,1,np.where(c,2,np.where(r,3,0)));m=ok&(kind>0)
-    ll=list(zip(y[m].astype(float),x[m].astype(float)))
-    return np.array([[h3.latlng_to_cell(a,b,5),h3.latlng_to_cell(a,b,7)] for a,b in ll],'u8').reshape(-1,2),kind[m]
+    k,g=a
+    for n in range(4):
+        try:t=pf(k).read_row_group(g,columns=['names.primary','basic_category','taxonomy.primary','confidence','operating_status','bbox.xmin','bbox.ymin'],use_threads=False);break
+        except Exception:
+            if n==3:raise
+            time.sleep(2)
+    s=lambda c:pc.fill_null(pc.cast(c,pa.string()),'')
+    b=s(t['basic_category']);p=s(pc.struct_field(t['taxonomy'],'primary'));bb=t['bbox'].combine_chunks()
+    x=pc.struct_field(bb,'xmin');y=pc.struct_field(bb,'ymin')
+    o=pa.table({'name':s(pc.struct_field(t['names'],'primary')),'basic':b,'cat':p,'conf':t['confidence'],'x':x,'y':y})
+    ok=pc.and_(pc.not_equal(pc.fill_null(pc.cast(t['operating_status'],pa.string()),'open'),'permanently_closed'),pc.greater_equal(pc.fill_null(t['confidence'],0),.5))
+    kind=pc.or_(pc.is_in(p,pa.array(LOD+['campground'])),pc.is_in(b,pa.array(['restaurant','casual_eatery'])))
+    here=pc.and_(pc.and_(pc.greater(x,-32),pc.less(x,46)),pc.and_(pc.greater(y,27),pc.less(y,72)))
+    return o.filter(pc.and_(pc.and_(ok,kind),here))
 def many(l):
-    with ThreadPoolExecutor(8) as ex:r=list(ex.map(one,l))
-    return np.concatenate([a for a,_ in r]),np.concatenate([a for _,a in r])
+    with ThreadPoolExecutor(8) as ex:return pa.concat_tables(ex.map(one,l))
 if __name__=='__main__':
-    t=time.time();I=[(k,g) for k,g,_ in json.load(open('out/idx_place.json'))]
-    with ProcessPoolExecutor(2) as ex:r=list(ex.map(many,[I[i:i+64] for i in range(0,len(I),64)]))
-    c=np.concatenate([a for a,_ in r]);k=np.concatenate([a for _,a in r]);np.savez('out/places.npz',c=c[:,0],c7=c[:,1],k=k);print('done',np.bincount(k),time.time()-t)
+    t=time.time();I=[(k,g) for k,g,_ in json.load(open('out/idx_place.json'))];r=[]
+    with ProcessPoolExecutor(4) as ex:
+        for n,x in enumerate(ex.map(many,[I[i:i+32] for i in range(0,len(I),32)])):
+            r.append(x)
+            if n%10==0:print(n,len(I)//32,round(time.time()-t),flush=True)
+    T=pa.concat_tables(r);pq.write_table(T,'out/places_raw.parquet');print('done',len(T),time.time()-t)
