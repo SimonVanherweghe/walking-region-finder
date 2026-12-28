@@ -42,7 +42,7 @@ export class App {
   }
   /** Start with only these layers on, as if saved on an earlier visit. */
   async startWith(on: Record<string, { lo?: number; hi?: number; weight?: number; must?: boolean }>, ctx = {}) {
-    const ids = ['top', 'slope', 'relief', 'temp', 'sun', 'rain', 'markloops', 'pathloops', 'nodeloops', 'popden', 'bigtown', 'hotels', 'food', 'drive'];
+    const ids = ['top', 'slope', 'relief', 'temp', 'sun', 'rain', 'markloops', 'pathloops', 'nodeloops', 'popden', 'bigtown', 'villages', 'hotels', 'food', 'drive'];
     const settings = Object.fromEntries(ids.map((id) => [id, id in on ? { on: true, lo: 0, hi: 1, weight: 2, must: false, ...on[id] } : { on: false }]));
     const saved = JSON.stringify({ settings, ctx: { months: [6], airlines: [], origins: [], minDestinations: 5, ...ctx } });
     await this.page.addInitScript((s) => { if (!localStorage.getItem('walking-region-finder-1')) localStorage.setItem('walking-region-finder-1', s); }, saved);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { komootUrl } from './komoot';
+  import { ALIKE_IDS, MAIN, alike, similarity } from './similar';
   import { onMount, untrack } from 'svelte';
   import { loadData, type Dataset } from './data';
   import { CRITERIA, PRESETS, byId, toUnit, fromUnit, combine, matchAirports, matchUnit, labelOf, stayColumn, type Context, type Group, type Settings } from './criteria';
@@ -44,6 +45,8 @@
   /** `spot` is set when a small hexagon is meant instead of the whole region. */
   interface Target { i: number; spot: Spot | null }
   let picked = $state.raw<Target | null>(null);
+  /** The region or small hexagon that others are compared with. */
+  let like = $state.raw<Target | null>(null);
   let hover = $state.raw<(Target & { x: number; y: number }) | null>(null);
   let tiles = $state.raw<Tile[]>([]);
   let detail = $state<'off' | 'loading' | 'on' | 'failed'>('off');
@@ -97,15 +100,20 @@
   });
   const column = (id: string) => (id === 'hotels' ? stayColumn(ctx) : id);
   const airportsOk = $derived(d && matchAirports(d, { ...ctx, airlines: [...ctx.airlines], origins: [...ctx.origins] }));
+  const likeFacts = $derived(like && d && values && airportsOk ? look(like) : null);
+  const alikes = $derived(d && units && likeFacts ? similarity(d.count, units, likeFacts.units) : null);
+  const likeName = $derived(like && d ? d.placeName(like.i) : '');
+  const drawn = $derived(like ? ALIKE_IDS : onIds);
   // The same again for the small hexagons in view.
   const fineUnits = $derived.by(() => {
     if (!d || !values || !airportsOk || !tiles.length) return null;
-    return unitsOf(Object.fromEntries(onIds.map((k) => [k, fineValues(d!, tiles, k, values[k], airportsOk, column(k))])));
+    return unitsOf(Object.fromEntries(drawn.map((k) => [k, fineValues(d!, tiles, k, values[k], airportsOk, column(k))])));
   });
   const fineShown = $derived.by(() => {
     if (!fineUnits) return null;
     const land = tiles.flatMap((t) => [...t.raw.land]);
     if (solo && fineUnits[solo]) return fineUnits[solo].map((x, i) => (land[i] ? matchUnit(x, settings[solo].lo, settings[solo].hi) : -1));
+    if (likeFacts) return similarity(land.length, fineUnits, likeFacts.units).map((x, i) => (land[i] ? x : -1));
     return combine(land.length, onIds.map((k) => ({ units: fineUnits[k], s: { ...settings[k] } }))).map((x, i) => (land[i] ? x : -1));
   });
   /** Everything the tooltip and the details panel need about one region or one small hexagon. */
@@ -122,10 +130,15 @@
     const first = (o: Record<string, Float32Array>) => Object.fromEntries(Object.entries(o).map(([k, a]) => [k, a[0]])) as Record<string, number>;
     return { values: first(v), units: first(u), score };
   }
+  /** How well one layer does: against your range, or against the region you compare with. */
+  const chip = (k: string, unit: number) => (likeFacts ? alike(k, unit, likeFacts.units[k]) : matchUnit(unit, settings[k].lo, settings[k].hi));
+  const total = (x: { units: Record<string, number>; score: number }) => (likeFacts ? similarity(1, Object.fromEntries(Object.entries(x.units).map(([k, u]) => [k, [u]])), likeFacts.units)[0] : x.score);
   const tip = $derived(hover && d && values && airportsOk ? look(hover) : null);
   const facts = $derived(picked && d && values && airportsOk ? look(picked) : null);
-  const shown = $derived(solo && units && d ? units[solo].map((x) => matchUnit(x, settings[solo].lo, settings[solo].hi)) : score);
-  const best = $derived(d && score ? topRegions(d, score, near, pos) : []);
+  const shown = $derived(solo && units && d ? units[solo].map((x) => matchUnit(x, settings[solo].lo, settings[solo].hi)) : alikes ?? score);
+  const ranked = $derived(alikes ?? score);
+  const best = $derived(d && ranked ? topRegions(d, ranked, near, pos, 12, 60, like ? like.i : -1) : []);
+  const monthText = $derived([...ctx.months].sort((a, b) => a - b).map((m) => MONTHS[m]).join(', '));
   const preset = $derived(PRESETS.find((p) => p.months.join() === ctx.months.join() && CRITERIA.every((c) => {
     const a = settings[c.id], b = p.settings[c.id];
     return a.on === b.on && (!a.on || (a.lo === b.lo && a.hi === b.hi && a.weight === b.weight && a.must === b.must));
@@ -156,11 +169,12 @@
     try { localStorage.setItem(KEY, s); } catch { /* private mode: settings are just not remembered */ }
   });
 
-  function usePreset(p: (typeof PRESETS)[number]) { settings = structuredClone(p.settings); ctx.months = [...p.months]; solo = ''; }
+  function usePreset(p: (typeof PRESETS)[number]) { settings = structuredClone(p.settings); ctx.months = [...p.months]; solo = ''; like = null; }
   function month(m: number) {
     if (!ctx.months.includes(m)) ctx.months = [...ctx.months, m];
     else if (ctx.months.length > 1) ctx.months = ctx.months.filter((x) => x !== m);
   }
+  function compare() { like = picked; solo = ''; picked = null; map?.overview(); }
   function open(i: number) { picked = { i, spot: null }; map?.fly(pos[i * 2], pos[i * 2 + 1]); }
 
   const airlineOpts = $derived.by(() => {
@@ -228,7 +242,7 @@
                     <select id="w-{c.id}" bind:value={s.weight}><option value={1}>Low</option><option value={2}>Normal</option><option value={3}>High</option></select>
                   </label>
                   <label class="check" title="Hide regions outside this range completely"><input id="m-{c.id}" type="checkbox" bind:checked={s.must} /> Must have</label>
-                  <button aria-pressed={solo === c.id} onclick={() => (solo = solo === c.id ? '' : c.id)}>{solo === c.id ? 'Show all' : 'Show alone'}</button>
+                  <button aria-pressed={solo === c.id} onclick={() => { solo = solo === c.id ? '' : c.id; like = null; }}>{solo === c.id ? 'Show all' : 'Show alone'}</button>
                 </div>
               </div>
             {/if}
@@ -242,12 +256,12 @@
         <li><b>Mountains</b>: Terrain Tiles elevation model, sampled at roughly 100 m. Real slopes are locally steeper.</li>
         <li><b>Weather</b>: ERA5 reanalysis, 1990 to 2019 averages on a 28 km grid, corrected for altitude. Valleys and coasts can differ, and rain days run somewhat higher than station counts.</li>
         <li><b>Walking network</b>: OpenStreetMap route relations (Dec 2026) on Overture Maps paths, plus the official trails of Andalusia’s nature areas (© REDIAM, Junta de Andalucía, CC BY 4.0). It shows what volunteers have mapped, so thinly mapped countries score too low.</li>
-        <li><b>Towns</b>: Kontur population (2023) and GeoNames.</li>
+        <li><b>Towns</b>: Kontur population (2023) and GeoNames. Villages are counted from peaks in the population map, so suburbs can count too.</li>
         <li><b>Hotels and restaurants</b>: Overture Places (Dec 2026), with doubles, bakeries, ice cream shops and misfiled businesses taken out. What counts as a hotel is judged by name and category. Some mistakes remain.</li>
         <li><b>Flights</b>: OurAirports and Jonty’s airline-route-data. Many routes are seasonal, so check before booking.</li>
         <li><b>Drive times</b>: shortest path over the Overture road network at typical speeds, ferries included.</li>
       </ul>
-      <p>Zoomed out, each hexagon is about 250 km². Zoomed in it is about 5 km², where loops are counted within about 3.5 km, and hotels, restaurants and the valley-to-summit climb within 9 km: a circle about as large as a region. Sun and rain have no finer detail. Russia, Belarus and Ukraine are not covered.</p>
+      <p>Zoomed out, each hexagon is about 250 km². Zoomed in it is about 5 km², where loops are counted within about 3.5 km, and hotels, restaurants, villages and the valley-to-summit climb within 9 km: a circle about as large as a region. Sun and rain have no finer detail. Russia, Belarus and Ukraine are not covered.</p>
     </details>
   </aside>
 
@@ -258,10 +272,10 @@
     {#if hover && d && tip}
       <div class="tip" style:left="{hover.x}px" style:top="{hover.y}px" class:flip={hover.x > (mapEl?.clientWidth ?? 0) - 260} class:up={hover.y > (mapEl?.clientHeight ?? 0) / 2}>
         <b>{d.placeName(hover.i)}, {d.country(hover.i)}</b>
-        <span>{tip.score < 0 ? (onIds.length ? 'Misses a must-have' : 'No layers on') : `Match ${Math.round(tip.score * 100)}`}</span>
+        <span>{like ? `${Math.round(total(tip) * 100)} similar to ${likeName}` : tip.score < 0 ? (onIds.length ? 'Misses a must-have' : 'No layers on') : `Match ${Math.round(tip.score * 100)}`}</span>
         <ul>
-          {#each solo ? [solo] : onIds as k (k)}
-            {@const m = matchUnit(tip.units[k], settings[k].lo, settings[k].hi)}
+          {#each solo ? [solo] : like ? MAIN : onIds as k (k)}
+            {@const m = chip(k, tip.units[k])}
             {@const v = tip.values[k]}
             <li><i style:background={rampColor(m)}></i><em>{labelOf(byId[k], ctx)}{hover.spot && byId[k].near ? ` ${byId[k].near}` : ''}</em><span class="num">{Number.isNaN(v) ? 'none in 4 h' : byId[k].format(v)}</span></li>
           {/each}
@@ -269,9 +283,9 @@
       </div>
     {/if}
     <div class="legend">
-      <p>{solo ? `${labelOf(byId[solo], ctx)} only` : onIds.length ? `${onIds.length} ${onIds.length === 1 ? 'layer' : 'layers'} combined` : 'Switch on a layer to start'}</p>
+      <p>{like ? `Similar to ${likeName}` : solo ? `${labelOf(byId[solo], ctx)} only` : onIds.length ? `${onIds.length} ${onIds.length === 1 ? 'layer' : 'layers'} combined` : 'Switch on a layer to start'}</p>
       <div class="ramp" style:background={rampCss}></div>
-      <div class="ends"><span>Doesn’t suit you</span><span>Suits you</span></div>
+      <div class="ends"><span>{like ? 'Very different' : 'Doesn’t suit you'}</span><span>{like ? 'Very similar' : 'Suits you'}</span></div>
       {#if d?.meta.fine}<div class="detail" role="status">{{ off: 'Zoom in for finer detail', loading: 'Loading finer detail', on: 'Fine detail: 5 km² per hexagon', failed: 'Some detail could not be loaded' }[detail]}</div>{/if}
       <div class="toggles">
         <label class="check"><input id="hex" type="checkbox" checked={!smooth} onchange={(e) => (smooth = !e.currentTarget.checked)} /> Hexagons</label>
@@ -286,19 +300,23 @@
 
   <aside class="results">
     {#if d && picked && facts}
-      <RegionDetail {d} cell={picked.i} spot={picked.spot} score={facts.score} {ctx} {settings} values={facts.values} units={facts.units} onclose={() => (picked = null)} onplaces={(p) => map?.showPlaces(p)} onregion={() => (picked = { i: picked!.i, spot: null })} />
+      <RegionDetail {d} cell={picked.i} spot={picked.spot} score={total(facts)} {ctx} {settings} values={facts.values} units={facts.units} {chip} like={likeFacts && { name: likeName, values: likeFacts.values }} onsimilar={compare} onclose={() => (picked = null)} onplaces={(p) => map?.showPlaces(p)} onregion={() => (picked = { i: picked!.i, spot: null })} />
     {:else}
       <section class="best">
-        <h2>Best matches</h2>
+        {#if like}
+          <h2>Similar to {likeName}</h2>
+          <p class="help">Compared on all {ALIKE_IDS.length} layers, for {monthText}. Your own ranges are not used; the months, hotel choice and flight filters are.</p>
+          <button class="stop" onclick={() => (like = null)}>Stop comparing</button>
+        {:else}<h2>Best matches</h2>{/if}
         {#if best.length}
           <ol>
             {#each best as i (i)}
-              <li><button class="sign" onclick={() => open(i)}><span><b>{d!.placeName(i)}</b><small>{d!.country(i)}</small></span><strong class="num">{Math.round(score![i] * 100)}</strong></button></li>
+              <li><button class="sign" onclick={() => open(i)}><span><b>{d!.placeName(i)}</b><small>{d!.country(i)}</small></span><strong class="num">{Math.round(ranked![i] * 100)}</strong></button></li>
             {/each}
           </ol>
           <p class="help">At least 60 km apart. Click one, or any spot on the map, for details.</p>
         {:else if d}
-          <p class="help">{onIds.length ? 'Nothing scores 50 or more. Widen a range or drop a must-have.' : 'Switch on at least one layer.'}</p>
+          <p class="help">{like ? 'No other region is much like this one.' : onIds.length ? 'Nothing scores 50 or more. Widen a range or drop a must-have.' : 'Switch on at least one layer.'}</p>
         {/if}
       </section>
     {/if}
@@ -352,6 +370,7 @@
   .load { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center; background: var(--soft); padding: 20px; }
   .load progress { width: 220px; accent-color: var(--good); }
   .legend { position: absolute; left: 12px; bottom: 12px; width: min(290px, calc(100% - 24px)); padding: 10px 12px 6px; background: var(--bg); border-radius: 4px; box-shadow: 0 1px 6px #0003; font-size: 14px; }
+  .stop { border: 1px solid var(--dim); background: none; border-radius: 4px; padding: 8px 10px 6px; margin: 10px 0; font-size: 14px; }
   .legend .komoot { display: inline-block; padding: 4px 0; }
   .legend p { font-weight: 700; margin-bottom: 6px; }
   .ramp { height: 12px; border-radius: 2px; }

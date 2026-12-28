@@ -11,6 +11,8 @@ setWorkerUrl(new URL(workerUrl, document.baseURI).href);
 /** The published preview may not load tiles from other sites, so it has no online maps. */
 export const ONLINE = import.meta.env.MODE !== 'artifact';
 
+/** Shown at the start. */
+const HOME: [[number, number], [number, number]] = [[-11, 35.5], [30, 60]];
 const FONT = ['Overpass Variable', 'Overpass', 'sans-serif'];
 const LIGHT = { sea: '#c3d8dd', off: '#dfe0da', border: '#4b4f48', ink: '#1b1d18', halo: 'rgba(255,255,255,.85)', bright: 1 };
 const DARK = { sea: '#101a1e', off: '#24272a', border: '#0b0d0d', ink: '#f7f7f0', halo: 'rgba(12,14,14,.85)', bright: 0.45 };
@@ -87,7 +89,7 @@ export class RegionMap {
     };
     this.map = new MlMap({
       container: el, style, attributionControl: false, dragRotate: false, pitchWithRotate: false, minZoom: 2.2, maxZoom: ONLINE ? 15 : 10,
-      bounds: [[-11, 35.5], [30, 60]], fitBoundsOptions: { padding: 8 }, maxBounds: [[-85, 12], [100, 78]],
+      bounds: HOME, fitBoundsOptions: { padding: 8 }, maxBounds: [[-85, 12], [100, 78]],
       canvasContextAttributes: { antialias: true },
     });
     this.map.touchZoomRotate.disableRotation();
@@ -158,6 +160,11 @@ export class RegionMap {
   fly(lng: number, lat: number) {
     const go = { center: [lng, lat] as [number, number], zoom: Math.max(this.map.getZoom(), 7.5) };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.map.jumpTo(go); else this.map.flyTo({ ...go, duration: 1200 });
+  }
+
+  /** Zoom out to all of Europe, to see where the good regions are. */
+  overview() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.map.jumpTo(this.map.cameraForBounds(HOME, { padding: 8 })!); else this.map.fitBounds(HOME, { padding: 8, duration: 1200 });
   }
 
   /** Swap the built-in relief for the online topographic map. */

@@ -47,6 +47,7 @@ for k,nm in((0,'hotels'),(1,'stays'),(2,'camps'),(3,'food')):
     for a,b in zip(u,c):
         if int(a) in pos:v[pos[int(a)]]=b
     F[nm]=(v,'u16',1)
+F['villages']=(np.load('out/villages.npz')['region'],'u16',1)
 pop=np.zeros(N)
 for a,b in sqlite3.connect('dl/k6').execute('select h3,population from population'):
     i=pos.get(h3.str_to_int(h3.cell_to_parent(a,5)))

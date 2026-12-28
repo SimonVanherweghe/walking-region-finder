@@ -12,13 +12,14 @@ export function neighbours(ids: string[]): Int32Array {
   return out;
 }
 
-/** Best cells, at least `apartKm` from each other. Good surroundings count for 30%. */
-export function topRegions(d: Dataset, score: Float32Array, near: Int32Array, pos: Float32Array, n = 12, apartKm = 60): number[] {
+/** Best cells, at least `apartKm` from each other. Good surroundings count for 30%.
+ *  `not` leaves out a region and everything as close to it. */
+export function topRegions(d: Dataset, score: Float32Array, near: Int32Array, pos: Float32Array, n = 12, apartKm = 60, not = -1): number[] {
   const rank = new Float32Array(score.length);
   const loops = d.raw.markloops;
   const cand: number[] = [];
   for (let i = 0; i < score.length; i++) {
-    if (score[i] < 0.5) continue;
+    if (score[i] < 0.5 || (not >= 0 && km(pos, i, not) <= apartKm)) continue;
     let s = 0, c = 0;
     for (let k = i * 6; k < i * 6 + 6; k++) if (near[k] >= 0) { s += Math.max(0, score[near[k]]); c++; }
     // equal scores: the denser marked network goes first

@@ -64,6 +64,7 @@ export const CRITERIA: Criterion[] = [
   { id: 'nodeloops', group: 'Walking network', label: 'Numbered-node loops', help: 'Loops on node networks such as the Belgian and Dutch “wandelknooppunten”, per 100 km².', min: 0, max: 200, curve: 'log', format: (v) => sig(v), values: col('nodeloops') },
   { id: 'popden', group: 'Towns', label: 'People per km²', help: 'How busy or empty the region itself is.', min: 0, max: 5000, curve: 'log', format: (v) => sig(v), values: col('popden') },
   { id: 'bigtown', group: 'Towns', label: 'Biggest town within 25 km', help: 'Population of the largest town or city within 25 km of the region’s centre.', min: 0, max: 3_000_000, curve: 'log', format: (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1000 ? `${int(v / 1000)}k` : int(v)), values: col('bigtown') },
+  { id: 'villages', group: 'Towns', label: 'Villages and hamlets', help: 'Separate settlements of 100 to 12,000 people in the region. Many of them make it easy to walk from village to village. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 80, curve: 'log', format: int, values: col('villages') },
   { id: 'hotels', group: 'Stay and eat', label: 'Hotels', help: 'Places to sleep in the region. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 500, curve: 'log', format: int, values: (d, c) => col(stayColumn(c))(d), needs: 'stays' },
   { id: 'food', group: 'Stay and eat', label: 'Restaurants', help: 'Restaurants, cafés and bars that serve food, in the region. Zoomed in: within 9 km of the hexagon.', near: 'within 9 km', min: 0, max: 2000, curve: 'log', format: int, values: col('food') },
   { id: 'drive', group: 'Getting there', label: 'Drive from the airport', help: 'Drive time from the nearest airport that matches your flight filters. Estimated without traffic.', min: 0, max: 240, curve: 'linear', format: hm, values: driveMinutes, needs: 'airports' },
@@ -148,7 +149,7 @@ const base = (): Settings => Object.fromEntries([
   u('top', 600, 2000, 2, false), u('slope', 5, 15, 2, false), u('relief', 300, 1000, 2, false),
   u('temp', 12, 21, 2, false), u('sun', 7, null, 2, false), u('rain', null, 9, 2, false),
   u('markloops', 15, null, 2, false), u('pathloops', 100, null, 2, false), u('nodeloops', 10, null, 2, false),
-  u('popden', 5, 100, 1, false), u('bigtown', 5000, 100000, 1, false),
+  u('popden', 5, 100, 1, false), u('bigtown', 5000, 100000, 1, false), u('villages', 8, null, 1, false),
   u('hotels', 5, null, 2, false), u('food', 17, null, 1, false), u('drive', null, 90, 2, false),
 ]);
 export interface Preset { id: string; label: string; months: number[]; settings: Settings }

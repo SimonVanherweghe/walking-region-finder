@@ -1,15 +1,20 @@
 <script lang="ts">
   import { cellToLatLng } from 'h3-js';
-  import { CRITERIA, labelOf, matchUnit, matchAirports, routeMatches, hm, int, type Context, type Settings } from './criteria';
+  import { CRITERIA, labelOf, matchAirports, routeMatches, hm, int, type Context, type Settings } from './criteria';
   import PlaceList from './PlaceList.svelte';
   import { placesAt, type Place } from './places';
   import { onDestroy } from 'svelte';
   import { rampColor, rampInk } from './ramp';
   import type { Dataset } from './data';
   import { cooler, minutesTo, type Spot } from './fine';
-  let { d, cell, spot, score, ctx, settings, values, units, onclose, onregion, onplaces }: {
+  let { d, cell, spot, score, ctx, settings, values, units, chip, like, onsimilar, onclose, onregion, onplaces }: {
     d: Dataset; cell: number; spot: Spot | null; score: number; ctx: Context; settings: Settings;
-    values: Record<string, number>; units: Record<string, number>; onclose: () => void; onregion: () => void; onplaces: (p: Place[]) => void;
+    values: Record<string, number>; units: Record<string, number>;
+    /** Match 0..1 of a layer at a slider position. */
+    chip: (id: string, unit: number) => number;
+    /** The region this one is compared with, if any. */
+    like: { name: string; values: Record<string, number> } | null;
+    onsimilar: () => void; onclose: () => void; onregion: () => void; onplaces: (p: Place[]) => void;
   } = $props();
   const MONTHS = 'JFMAMJJASOND';
   const ll = $derived(cellToLatLng(spot ? spot.tile.cells[spot.row] : d.ids[cell]));
@@ -63,19 +68,23 @@
   </header>
   {#if spot}<p class="dim spot">This spot, about 5 km². <button onclick={onregion}>Show the whole region</button></p>{/if}
   {#if score >= 0}
-    <p class="score"><b class="num" style:background={rampColor(score)} style:color={rampInk(score)}>{Math.round(score * 100)}</b> out of 100 on your selected layers</p>
+    <p class="score"><b class="num" style:background={rampColor(score)} style:color={rampInk(score)}>{Math.round(score * 100)}</b> {like ? `out of 100 similar to ${like.name}` : 'out of 100 on your selected layers'}</p>
   {:else}
     <p class="score">Ruled out by one of your must-haves.</p>
   {/if}
 
-  <h3>How it compares</h3>
+  <button class="similar" onclick={onsimilar}>Find similar regions</button>
+
+  <h3>{like ? `Compared with ${like.name}` : 'How it compares'}</h3>
+  {#if like}<p class="dim">In brackets: {like.name}.</p>{/if}
   <ul class="rows">
     {#each CRITERIA as c (c.id)}
       {@const v = values[c.id]}
-      {@const m = matchUnit(units[c.id], settings[c.id].lo, settings[c.id].hi)}
-      <li class:off={!settings[c.id].on}>
-        <span>{labelOf(c, ctx)}{spot && c.near ? ` ${c.near}` : ''}</span><span class="num">{Number.isNaN(v) ? 'none in 4 h' : c.format(v)}</span>
-        {#if settings[c.id].on}<i style:background={rampColor(m)} style:color={rampInk(m)} class="num">{Math.round(m * 100)}</i>{:else}<i class="none">off</i>{/if}
+      {@const m = chip(c.id, units[c.id])}
+      {@const text = (x: number) => (Number.isNaN(x) ? 'none in 4 h' : c.format(x))}
+      <li class:off={!like && !settings[c.id].on}>
+        <span>{labelOf(c, ctx)}{spot && c.near ? ` ${c.near}` : ''}</span><span class="num">{text(v)}{#if like}{' '}<small>({text(like.values[c.id])})</small>{/if}</span>
+        {#if like || settings[c.id].on}<i style:background={rampColor(m)} style:color={rampInk(m)} class="num">{Math.round(m * 100)}</i>{:else}<i class="none">off</i>{/if}
       </li>
     {/each}
   </ul>
@@ -125,6 +134,8 @@
   h2 { font-size: 26px; line-height: 1.1; overflow-wrap: anywhere; }
   h3 { font-size: 16px; margin: 22px 0 6px; }
   header p, .dim { color: var(--dim); }
+  .similar { border: 1px solid var(--dim); background: none; border-radius: 4px; min-height: 40px; padding: 4px 12px 2px; margin-top: 12px; font-size: 14px; }
+  .rows small { color: var(--dim); font-size: 13px; }
   header button { flex: none; border: 1px solid var(--dim); background: none; border-radius: 4px; height: 40px; padding: 0 12px; font-size: 14px; }
   .places { margin-top: 22px; }
   .spot { margin-top: 8px; font-size: 15px; }

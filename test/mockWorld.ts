@@ -8,17 +8,17 @@ export interface Place {
   /** June to August. Spring and autumn are 6 °C cooler, winter is 12 °C cooler. */
   temp: number; sun: number; rain: number;
   markloops: number; pathloops: number; nodeloops: number;
-  popden: number; bigtown: number; hotels: number; food: number;
+  popden: number; bigtown: number; hotels: number; food: number; villages: number;
   /** [airport, minutes], nearest first */
   drive: [number, number][];
 }
 
 export const PLACES: Record<'hills' | 'alpine' | 'winter' | 'flat' | 'quiet', Place> = {
-  hills: { name: 'Heuvelberg', country: 'Belgium', lat: 50.2, lng: 6, top: 700, slope: 8, relief: 400, temp: 20, sun: 8, rain: 8, markloops: 40, pathloops: 300, nodeloops: 30, popden: 60, bigtown: 40000, hotels: 50, food: 90, drive: [[2, 20], [0, 40], [1, 200]] },
-  alpine: { name: 'Hochspitz', country: 'Switzerland', lat: 46.6, lng: 8, top: 3200, slope: 24, relief: 1800, temp: 10, sun: 6, rain: 12, markloops: 60, pathloops: 200, nodeloops: 0, popden: 30, bigtown: 30000, hotels: 80, food: 100, drive: [[1, 70]] },
-  winter: { name: 'Costa Mocka', country: 'Spain', lat: 37, lng: -4, top: 900, slope: 14, relief: 700, temp: 27, sun: 10, rain: 2, markloops: 5, pathloops: 100, nodeloops: 0, popden: 200, bigtown: 500000, hotels: 200, food: 800, drive: [[3, 30]] },
-  flat: { name: 'Vlakwijk', country: 'Netherlands', lat: 52.4, lng: 6, top: 40, slope: 1, relief: 20, temp: 20, sun: 7, rain: 8, markloops: 80, pathloops: 500, nodeloops: 70, popden: 400, bigtown: 150000, hotels: 20, food: 200, drive: [[0, 60]] },
-  quiet: { name: 'Stillvik', country: 'Norway', lat: 61.5, lng: 9, top: 1500, slope: 12, relief: 900, temp: 14, sun: 6, rain: 12, markloops: 1, pathloops: 80, nodeloops: 0, popden: 3, bigtown: 4000, hotels: 3, food: 2, drive: [] },
+  hills: { name: 'Heuvelberg', country: 'Belgium', lat: 50.2, lng: 6, top: 700, slope: 8, relief: 400, temp: 20, sun: 8, rain: 8, markloops: 40, pathloops: 300, nodeloops: 30, popden: 60, bigtown: 40000, hotels: 50, food: 90, villages: 12, drive: [[2, 20], [0, 40], [1, 200]] },
+  alpine: { name: 'Hochspitz', country: 'Switzerland', lat: 46.6, lng: 8, top: 3200, slope: 24, relief: 1800, temp: 10, sun: 6, rain: 12, markloops: 60, pathloops: 200, nodeloops: 0, popden: 30, bigtown: 30000, hotels: 80, food: 100, villages: 6, drive: [[1, 70]] },
+  winter: { name: 'Costa Mocka', country: 'Spain', lat: 37, lng: -4, top: 900, slope: 14, relief: 700, temp: 27, sun: 10, rain: 2, markloops: 5, pathloops: 100, nodeloops: 0, popden: 200, bigtown: 500000, hotels: 200, food: 800, villages: 4, drive: [[3, 30]] },
+  flat: { name: 'Vlakwijk', country: 'Netherlands', lat: 52.4, lng: 6, top: 40, slope: 1, relief: 20, temp: 20, sun: 7, rain: 8, markloops: 80, pathloops: 500, nodeloops: 70, popden: 400, bigtown: 150000, hotels: 20, food: 200, villages: 15, drive: [[0, 60]] },
+  quiet: { name: 'Stillvik', country: 'Norway', lat: 61.5, lng: 9, top: 1500, slope: 12, relief: 900, temp: 14, sun: 6, rain: 12, markloops: 1, pathloops: 80, nodeloops: 0, popden: 3, bigtown: 4000, hotels: 3, food: 2, villages: 1, drive: [] },
 };
 /** B&Bs and such on top of the hotels of every place. */
 export const MORE_STAYS = 20;
@@ -58,7 +58,7 @@ export function mockWorld() {
   cols.push({ name: 'ids', type: 'u64', v: cells.map((c) => BigInt(`0x${c.id}`)) });
   add('bigtown', 'u32', (p) => p.bigtown);
   add('pop', 'u32', (p) => p.popden * 250);
-  for (const k of ['top', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'food'] as const) add(k, 'u16', (p) => p[k]);
+  for (const k of ['top', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'food', 'villages'] as const) add(k, 'u16', (p) => p[k]);
   add('stays', 'u16', (p) => p.hotels + MORE_STAYS);
   add('mean', 'u16', (p) => p.top / 2);
   add('markkm', 'u16', () => 1.25);
@@ -96,7 +96,7 @@ export function mockWorld() {
     else new { u32: Uint32Array, u16: Uint16Array, u8: Uint8Array, i8: Int8Array }[c.type](b, o, c.v.length).set(c.v as number[]);
   }
   // Detail: 49 cells per region. The 7 in the middle are 300 m higher, 0.6 °C cooler and 10 minutes further.
-  const fineCols: [string, 'u32' | 'u16' | 'u8', number][] = [['bigtown', 'u32', 1], ...(['top', 'mean', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'stays', 'food'] as const).map((n) => [n, 'u16', SCALE[n] ?? 1] as [string, 'u16', number]), ['land', 'u8', 1]];
+  const fineCols: [string, 'u32' | 'u16' | 'u8', number][] = [['bigtown', 'u32', 1], ...(['top', 'mean', 'relief', 'slope', 'markloops', 'pathloops', 'nodeloops', 'popden', 'hotels', 'stays', 'food', 'villages'] as const).map((n) => [n, 'u16', SCALE[n] ?? 1] as [string, 'u16', number]), ['land', 'u8', 1]];
   const fine: Record<string, Uint8Array> = {};
   for (const tile of new Set(cells.map((c) => cellToParent(c.id, 3)))) {
     const inside = cells.filter((c) => cellToParent(c.id, 3) === tile);

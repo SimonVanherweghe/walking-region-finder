@@ -1,12 +1,13 @@
 import { cellToCenterChild, cellToLatLng, cellToParent } from 'h3-js';
 import { describe, expect, it } from 'vitest';
 import { CELLS_PER_PLACE, MORE_STAYS, PLACES, mockWorld } from '../test/mockWorld';
-import { PRESETS, byId, combine, hm, matchAirports, toUnit, type Context } from './criteria';
+import { CRITERIA, PRESETS, byId, combine, hm, matchAirports, toUnit, type Context } from './criteria';
 import { makeDataset } from './data';
 import { fineValues, readTile, regionOf, spotAt } from './fine';
 import { filesFor, pick } from './places';
 import { rampColor, rampInk, rampTexture } from './ramp';
 import { neighbours, topRegions } from './regions';
+import { ALIKE_IDS, alike, similarity } from './similar';
 
 const w = mockWorld();
 const d = makeDataset(w.cells.buffer, w.meta, w.airports, w.towns, w.geo);
@@ -56,6 +57,29 @@ describe('ranking', () => {
     expect(topRegions(d, all, near, pos)).toHaveLength(keys.length);
     expect(topRegions(d, all, near, pos, 2)).toHaveLength(2);
     expect(topRegions(d, all.fill(0.49), near, pos)).toEqual([]);
+  });
+});
+
+describe('similar regions', () => {
+  const units = Object.fromEntries(ALIKE_IDS.map((k) => [k, byId[k].values(d, ctx()).map((v) => (Number.isNaN(v) ? NaN : toUnit(byId[k], v)))]));
+  const like = (k: keyof typeof PLACES) => similarity(d.count, units, Object.fromEntries(ALIKE_IDS.map((id) => [id, units[id][centre(k)]])));
+  it('compares every layer', () => expect([...ALIKE_IDS].sort()).toEqual(CRITERIA.map((c) => c.id).sort()));
+  it('is 1 for the region itself and lower elsewhere', () => {
+    const s = like('hills');
+    expect(s[centre('hills')]).toBeCloseTo(1);
+    expect(s[centre('flat')]).toBeGreaterThan(s[centre('alpine')]);
+    expect(s[centre('flat')]).toBeLessThan(0.8);
+  });
+  it('fades with the difference, by amount or by factor', () => {
+    const u = (id: string, v: number) => toUnit(byId[id], v);
+    expect(alike('temp', u('temp', 10), u('temp', 13))).toBeCloseTo(0.5);
+    expect(alike('temp', u('temp', 10), u('temp', 18))).toBe(0);
+    expect(alike('villages', u('villages', 9), u('villages', 4))).toBeCloseTo(0.5);
+  });
+  it('treats no airport as like no airport only', () => expect([alike('drive', NaN, NaN), alike('drive', NaN, 0.2)]).toEqual([1, 0]));
+  it('leaves the region itself out of the list', () => {
+    const all = new Float32Array(d.count).fill(0.8), i = centre('hills');
+    expect(topRegions(d, all, neighbours(d.ids), pos, 12, 60, i).map((x) => d.placeName(x))).not.toContain('Heuvelberg');
   });
 });
 

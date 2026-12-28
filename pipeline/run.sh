@@ -24,6 +24,7 @@ py places
 py stays                                                             # clean, count and list hotels and restaurants
 py agg                                                               # trail density and loops
 py road                                                              # drive times from airports
+py villages
 py geo
 py assemble
 py fine                                                              # detail files for zooming in
